@@ -297,6 +297,13 @@
   function home() {
     var city = currentCity();
     var html = '';
+    html += '<section class="bx-orn">' +
+      '<span class="bx-orn-bg" aria-hidden="true"></span>' +
+      '<span class="bx-orn-emblem" aria-hidden="true"><img src="mark.png" alt=""></span>' +
+      '<h1 class="bx-orn-name">بصمة خير</h1>' +
+      '<p class="bx-orn-tag">قرآنك وأذكارك… في جيبك</p>' +
+      '<p class="bx-orn-desc">مصحف كامل بالرسم العثماني وتفسيره، ١٧٤ قاري، أذكار ومواقيت الصلاة — في تطبيق واحد.</p>' +
+      '</section>';
     html += '<section class="bx-hero">' +
       '<p class="bx-hero-label" id="heroLabel">الصلاة الجاية</p>' +
       '<div class="bx-count" id="bxCount"><span class="g"><b>--</b><span>ساعة</span></span></div>' +
@@ -2004,6 +2011,16 @@
     [].forEach.call(document.querySelectorAll('audio'), function (a) { try { a.pause(); } catch (e) {} });
     route();
     window.scrollTo(0, 0);
+  });
+
+  var tc = document.getElementById('themeCycle');
+  if (tc) tc.addEventListener('click', function () {
+    var cur = currentTheme();
+    var idx = 0;
+    THEMES.forEach(function (t, i) { if (t.id === cur) idx = i; });
+    var nxt = THEMES[(idx + 1) % THEMES.length].id;
+    applyTheme(nxt);
+    if (location.hash.indexOf('theme') !== -1) themeView();
   });
 
   var ib = document.getElementById('installBtn');
