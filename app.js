@@ -1700,6 +1700,24 @@
     });
   }
 
+
+  var MATN_ORDER = ['makharij', 'sifat', 'waqf'];
+  function matnLesson(key) {
+    var src = (DATA.matn || {}).source || {};
+    var c = ((DATA.matn || {}).chapters || {})[key];
+    var html = '<a class="rd-crumb" href="#/tajweed">التجويد ' + ico('chev') + '</a>';
+    if (!c) { app.innerHTML = html + '<div class="bx-empty"><b>الباب مش موجود</b></div>'; return; }
+    html += '<div class="rd-head"><h1>' + esc(c.title) + '</h1><p>' + arNum(c.couplets.length) + ' بيتًا · من ' + esc(src.name || '') + '</p></div>';
+    html += '<div class="mt-wrap">' + c.couplets.map(function (x) {
+      return '<div class="mt-item">' +
+        '<div class="mt-bayt"><span>' + esc(x[0]) + '</span><span>' + esc(x[1]) + '</span></div>' +
+        '<div class="mt-sh">شرح مبسّط: ' + esc(x[2]) + '</div></div>';
+    }).join('') + '</div>';
+    html += '<p class="bx-note">المتن كما هو: ' + esc(src.name || '') + ' — ' + esc(src.edition || '') +
+      '. <a href="' + esc(src.url || '#') + '" target="_blank" rel="noopener">الرابط</a>. الشرح تحت كل بيت بكلامنا وموضّح إنه شرح، والمتن نفسه منقول كما هو.</p>';
+    app.innerHTML = html;
+  }
+
   function tajweedView() {
     var html = viewBar('التجويد', 'أحكام بأمثلة من المصحف');
     html += '<p class="bx-note" style="margin:0 2px 10px">الأمثلة كلها آيات حقيقية من المصحف، والألوان جاية من طبعة المصحف المجوّد (Al Quran Cloud). اضغط على أي حكم تشوف أمثلته.</p>';
@@ -1716,7 +1734,16 @@
         '<span class="bx-row-main"><b>' + esc(r.name) + '</b><span>' + esc(r.note) + '</span></span>' +
         '<span class="bx-row-chev">' + ico('chev') + '</span></a>';
     }).join('') + '</div>';
-    html += '<p class="bx-note">اللي مش موجود هنا: مخارج الحروف وصفاتها والوقف والابتداء — محتاجة متن كامل من مصدر متحقَّق، ومسيبتها فاضية بدل ما أكتبها من غير مصدر.</p>';
+    html += '<div class="bx-secttl"><h2>من متن المقدمة الجزرية</h2></div>';
+    html += '<div class="bx-list">' + MATN_ORDER.map(function (k, i) {
+      var c = ((DATA.matn || {}).chapters || {})[k];
+      if (!c) return '';
+      return '<a class="bx-row" href="#/tajweed/m/' + k + '">' +
+        '<span class="bx-row-num">' + arNum(TAJ_ORDER.length + i + 1) + '</span>' +
+        '<span class="bx-row-main"><b>' + esc(c.title) + '</b><span>' + arNum(c.couplets.length) + ' بيتًا من المتن</span></span>' +
+        '<span class="bx-row-chev">' + ico('chev') + '</span></a>';
+    }).join('') + '</div>';
+    html += '<p class="bx-note">المتن من «المقدمة الجزرية» لابن الجزري، والنص من ويكي مصدر. الشرح المبسّط تحت كل بيت من عندنا ومكتوب إنه شرح.</p>';
     app.innerHTML = html;
   }
 
@@ -1800,6 +1827,7 @@
     html += '<section class="bx-panel"><h3>صوت الكلمات</h3><p>لكل كلمة ملف صوتي لوحدها من <a href="https://quran.com" target="_blank" rel="noopener">Quran.com</a> (audio.qurancdn.com)، بنفس ترقيم كلمات الآية في المصحف.</p></section>';
     html += '<section class="bx-panel"><h3>الأذكار</h3><p>من «حصن المسلم» عبر <a href="https://www.hisnmuslim.com" target="_blank" rel="noopener">hisnmuslim.com</a>. النص بس، من غير صوت (ملفاتهم بتتقدّم على http ومش بتنفع على موقع https).</p></section>';
     html += '<section class="bx-panel"><h3>الأدعية</h3><p>آيات قرآنية بنص المصحف من Al Quran Cloud، مختارة ومجمّعة حسب الموضوع.</p></section>';
+    html += '<section class="bx-panel"><h3>متن التجويد</h3><p>«المقدمة الجزرية» لابن الجزري، والنص من <a href="https://ar.wikisource.org/wiki/الجزرية" target="_blank" rel="noopener">ويكي مصدر</a>، مع شرح مبسّط من عندنا تحت كل بيت.</p></section>';
     html += '<section class="bx-panel"><h3>التجويد</h3><p>نص المصحف المجوّد وألوان الأحكام من طبعة <span dir="ltr">quran-tajweed</span> على <a href="https://alquran.cloud" target="_blank" rel="noopener">Al Quran Cloud</a>، والأمثلة آيات حقيقية منها.</p></section>';
     html += '<section class="bx-panel"><h3>الأحاديث</h3><p>من <a href="https://hadeethenc.com" target="_blank" rel="noopener">موسوعة الحديث (hadeethenc.com)</a> — نص الحديث والحكم عليه والمصدر والشرح والمراجع كلها من عندهم زي ما هي.</p></section>';
     html += '<section class="bx-panel"><h3>الإذاعة</h3><p>إذاعة القرآن الكريم من القاهرة عبر <a href="https://www.radiojar.com" target="_blank" rel="noopener">RadioJar</a>، وإذاعتا الترتيل والتفسير من <a href="https://qurango.net" target="_blank" rel="noopener">Qurango</a>.</p></section>';
@@ -1948,7 +1976,8 @@
       case 'quran': return parts[1] ? surahView(parseInt(parts[1], 10), parts[2] ? parseInt(parts[2], 10) : 0) : quranList();
       case 'saved': return savedView();
       case 'library': return libraryView();
-      case 'tajweed': return parts[1] === 'r' ? tajweedRule(parts[2]) : tajweedView();
+      case 'tajweed': return parts[1] === 'r' ? tajweedRule(parts[2])
+        : (parts[1] === 'm' ? matnLesson(parts[2]) : tajweedView());
       case 'explore': return exploreView();
       case 'hadith': return parts[1] === 'c' ? hadithList(parts[2]) : (parts[1] === 'h' ? hadithOne(parts[2]) : hadithHome());
       case 'radio': return radioView();

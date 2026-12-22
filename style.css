@@ -705,3 +705,9 @@ body.has-player{padding-bottom:186px}
 .tj-f{color:#3f66a8}
 .tj-a{color:#8a6a2f}
 .tj-u{color:#4f6b26}
+
+/* ===== متن الجزرية ===== */
+.mt-wrap{display:flex;flex-direction:column;gap:10px}
+.mt-item{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:13px 15px}
+.mt-bayt{display:flex;flex-direction:column;gap:2px;font-family:"Amiri Quran","Amiri",serif;font-size:19px;line-height:1.95;color:var(--ink);text-align:center}
+.mt-sh{margin-top:9px;padding-top:8px;border-top:1px dashed var(--line);font-size:12px;line-height:1.95;color:var(--ink-soft)}
