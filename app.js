@@ -320,6 +320,7 @@
       { href: '#/hadith', icon: 'scroll', title: 'الأحاديث', sub: 'أبواب وأحاديث' },
       { href: '#/library', icon: 'shelf', title: 'مكتبتي', sub: 'المحفوظ من الآيات والأحاديث' },
       { href: '#/tajweed', icon: 'scroll', title: 'التجويد', sub: 'أحكام بأمثلة' },
+      { href: '#/explore', icon: 'pin', title: 'استكشف', sub: 'آيات وأقسام' },
       { href: '#/khatma', icon: 'book', title: 'الختمة', sub: khSub() },
       { href: '#/sources', icon: 'info', title: 'المصادر', sub: 'مصدر كل محتوى' },
       { href: '#/install', icon: 'down', title: 'تثبيت التطبيق', sub: 'على الشاشة' }
@@ -1735,6 +1736,57 @@
     app.innerHTML = html;
   }
 
+
+  /* ---------- استكشف ---------- */
+  var EXPLORE_AYAT = [
+    { s: 2, a: 255, t: 'آية الكرسي', n: 'أعظم آية في القرآن' },
+    { s: 2, a: 285, t: 'خواتيم سورة البقرة', n: 'من قرأها في ليلة كفتاه' },
+    { s: 1, a: 1, t: 'سورة الفاتحة', n: 'أمّ الكتاب' },
+    { s: 18, a: 1, t: 'سورة الكهف', n: 'نور بين الجمعتين' },
+    { s: 36, a: 1, t: 'سورة يس', n: 'قلب القرآن' },
+    { s: 55, a: 1, t: 'سورة الرحمن', n: 'عروس القرآن' },
+    { s: 56, a: 1, t: 'سورة الواقعة', n: 'من قرأها كل ليلة' },
+    { s: 67, a: 1, t: 'سورة الملك', n: 'المانعة من عذاب القبر' },
+    { s: 112, a: 1, t: 'سورة الإخلاص', n: 'تعدل ثلث القرآن' },
+    { s: 113, a: 1, t: 'سورة الفلق', n: 'من المعوذتين' },
+    { s: 114, a: 1, t: 'سورة الناس', n: 'من المعوذتين' },
+    { s: 2, a: 201, t: 'دعاء الدنيا والآخرة', n: 'ربنا آتنا في الدنيا حسنة' }
+  ];
+  function exploreView() {
+    var html = viewBar('استكشف', 'آيات يكثر قراءتها وكل أقسام التطبيق');
+    html += '<p class="bx-note" style="margin:0 2px 10px">آيات وسور يكثر الناس قراءتها، وكل قسم في التطبيق في مكان واحد. مفيش نص مكتوب من عندنا — كله من المصحف.</p>';
+    html += '<div class="bx-secttl"><h2>سور وآيات يكثر قراءتها</h2></div>';
+    html += '<div class="bx-list">' + EXPLORE_AYAT.map(function (x) {
+      var sr = DATA.surahs[x.s - 1] || { name: 'سورة ' + x.s };
+      return '<a class="bx-row" href="#/quran/' + x.s + '/' + x.a + '">' +
+        '<span class="bx-row-num">' + pad(x.s) + '</span>' +
+        '<span class="bx-row-main"><b>' + esc(x.t) + '</b><span>' + esc(x.n) + ' · ' + esc(sr.name) + ' ' + arNum(x.a) + '</span></span>' +
+        '<span class="bx-row-chev">' + ico('chev') + '</span></a>';
+    }).join('') + '</div>';
+    html += '<div class="bx-secttl"><h2>مواضيع في القرآن</h2></div>';
+    html += '<div class="bx-chips">' + (DATA.duas || []).slice(0, 12).map(function (d, i) {
+      return '<a class="qn-chip" href="#/duas/' + i + '">' + esc(d.title) + '</a>';
+    }).join('') + '</div>';
+    html += '<div class="bx-secttl"><h2>كل الأقسام</h2></div>';
+    html += '<nav class="bx-grid">' + [
+      { href: '#/quran', icon: 'quran', title: 'المصحف', sub: 'قراءة وسماع' },
+      { href: '#/hadith', icon: 'scroll', title: 'الأحاديث', sub: 'أبواب وأحاديث' },
+      { href: '#/tajweed', icon: 'scroll', title: 'التجويد', sub: 'أحكام بأمثلة' },
+      { href: '#/adhkar', icon: 'moon', title: 'الأذكار', sub: 'صباح ومساء' },
+      { href: '#/duas', icon: 'dua', title: 'الأدعية', sub: 'من القرآن' },
+      { href: '#/times', icon: 'clock', title: 'المواقيت', sub: 'مواقيت اليوم' },
+      { href: '#/khatma', icon: 'book', title: 'الختمة', sub: 'ورد يومي' },
+      { href: '#/tasbih', icon: 'beads', title: 'السبحة', sub: 'عدّ التسبيح' },
+      { href: '#/radio', icon: 'radio', title: 'الإذاعة', sub: 'بث مباشر' },
+      { href: '#/saved', icon: 'bookmark', title: 'المحفوظات', sub: 'آياتك' },
+      { href: '#/library', icon: 'shelf', title: 'مكتبتي', sub: 'كل المحفوظ' },
+      { href: '#/sources', icon: 'info', title: 'المصادر', sub: 'مصدر كل محتوى' }
+    ].map(function (c) {
+      return '<a class="bx-card" href="' + c.href + '"><span class="bx-card-ico">' + ico(c.icon) + '</span><b>' + esc(c.title) + '</b><span>' + esc(c.sub) + '</span></a>';
+    }).join('') + '</nav>';
+    app.innerHTML = html;
+  }
+
   /* ---------- sources ---------- */
   function sourcesView() {
     var html = viewBar('المصادر', 'مصدر كل محتوى');
@@ -1897,6 +1949,7 @@
       case 'saved': return savedView();
       case 'library': return libraryView();
       case 'tajweed': return parts[1] === 'r' ? tajweedRule(parts[2]) : tajweedView();
+      case 'explore': return exploreView();
       case 'hadith': return parts[1] === 'c' ? hadithList(parts[2]) : (parts[1] === 'h' ? hadithOne(parts[2]) : hadithHome());
       case 'radio': return radioView();
       case 'adhkar': return parts[1] ? adhkarCategory(parts[1]) : adhkarList();
