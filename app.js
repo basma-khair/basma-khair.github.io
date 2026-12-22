@@ -319,6 +319,7 @@
       { href: '#/saved', icon: 'bookmark', title: 'المحفوظات', sub: 'آياتك المحفوظة' },
       { href: '#/hadith', icon: 'scroll', title: 'الأحاديث', sub: 'أبواب وأحاديث' },
       { href: '#/library', icon: 'shelf', title: 'مكتبتي', sub: 'المحفوظ من الآيات والأحاديث' },
+      { href: '#/tajweed', icon: 'scroll', title: 'التجويد', sub: 'أحكام بأمثلة' },
       { href: '#/khatma', icon: 'book', title: 'الختمة', sub: khSub() },
       { href: '#/sources', icon: 'info', title: 'المصادر', sub: 'مصدر كل محتوى' },
       { href: '#/install', icon: 'down', title: 'تثبيت التطبيق', sub: 'على الشاشة' }
@@ -534,6 +535,7 @@
         '<button class="qn-tool" type="button" id="qFontBtn">نوع الخط<span>' + esc(f.name) + '</span></button>' +
         '<button class="qn-tool" type="button" id="qMinus">تصغير</button>' +
         '<button class="qn-tool" type="button" id="qPlus">تكبير</button>' +
+        '<button class="qn-tool" type="button" id="qTaj">ألوان التجويد<span id="qTajState">' + (tajOn() ? 'شغالة' : 'مقفلة') + '</span></button>' +
       '</div></div>';
 
     html += '<button class="qn-listen" type="button" id="qListen">' + ico('play') + '<span>استمع للسورة</span></button>';
@@ -545,14 +547,20 @@
     html += '<button class="qn-rec-pick" type="button" id="qRecPick">تغيير القارئ — ' + esc(r.n) + ' <span>(' + DATA.reciters.length + ' قارئ)</span></button>';
 
     html += '<div id="qTafsir" hidden></div>';
-    html += '<p class="qn-hint">اضغط على أي كلمة تسمعها لوحدها، واضغط ﴿رقم الآية﴾ يفتح التفسير والحفظ.</p>';
+    html += '<p class="qn-hint">' + (tajOn()
+      ? 'ألوان التجويد شغالة — ﴿رقم الآية﴾ يفتح التفسير والحفظ. اقفل الألوان عشان تسمع أي كلمة لوحدها.'
+      : 'اضغط على أي كلمة تسمعها لوحدها، واضغط ﴿رقم الآية﴾ يفتح التفسير والحفظ.') + '</p>';
     html += '<div class="qn-mushaf" id="qMushaf" style="--qfont:' + f.css + ';--qfs:' + qSize() + 'px">' + loading('بيجيب السورة…') + '</div>';
 
     app.innerHTML = html;
     bindSurahControls(n, s);
 
-    loadSurahText(n).then(function (data) {
-      renderMushaf(data, n, targetA);
+    var ready = tajOn()
+      ? Promise.all([loadSurahText(n), loadTajText(n).catch(function () { return null; })])
+      : loadSurahText(n).then(function (d) { return [d, null]; });
+    ready.then(function (res) {
+      var data = res[0], taj = res[1];
+      renderMushaf(data, n, targetA, taj);
       loadAudioSize(n);
     }).catch(function (e) {
       var box = document.getElementById('qMushaf');
@@ -580,7 +588,7 @@
     });
   }
 
-  function renderMushaf(ayahs, n, targetA) {
+  function renderMushaf(ayahs, n, targetA, taj) {
     var box = document.getElementById('qMushaf');
     if (!box) return;
     var html = '', lastJuz = 0, lastHizb = 0;
@@ -594,8 +602,9 @@
         html += '<div class="qn-label qn-label-hizb">الحزب ' + (ORD[a.hizb - 1] || a.hizb) + '</div>';
         lastHizb = a.hizb;
       }
+      var body = (taj && taj[a.n]) ? tajHtml(taj[a.n]) : ayahWords(n, a.n, a.text);
       html += '<span class="qn-v' + (isSaved(n, a.n) ? ' is-saved' : '') + '" data-a="' + a.n + '">' +
-        ayahWords(n, a.n, a.text) +
+        body +
         '<button class="qn-vnum" type="button" data-ayah="' + a.n + '" aria-label="تفسير الآية ' + a.n + '">﴿' + arNum(a.n) + '﴾</button> </span>';
     });
     box.innerHTML = '<div class="qn-flow">' + html + '</div>';
@@ -750,6 +759,12 @@
 
     var pick = document.getElementById('qRecPick');
     if (pick) pick.addEventListener('click', function () { reciterSheet(n); });
+
+    var tj = document.getElementById('qTaj');
+    if (tj) tj.addEventListener('click', function () {
+      store('noor-tajweed', tajOn() ? 0 : 1);
+      surahView(n, 0);
+    });
   }
 
   function reciterSheet(n) { reciterListView('#/quran/' + n); }
@@ -1623,6 +1638,103 @@
     });
   }
 
+
+  /* ---------- التجويد ---------- */
+  var TAJ_RE = /\[([a-z])(?::\d+)?\[|\]/g;
+  var TAJ_ORDER = ['n', 'p', 'o', 'm', 'q', 'g', 'f', 'a', 'u', 'l', 'h', 's'];
+  var tajCache = {};
+  function tajOn() { return store('noor-tajweed') === 1; }
+  function tajPlain(marked) {
+    var out = '', last = 0, m;
+    TAJ_RE.lastIndex = 0;
+    while ((m = TAJ_RE.exec(marked))) { out += marked.slice(last, m.index); last = TAJ_RE.lastIndex; }
+    return out + marked.slice(last);
+  }
+  function tajWords(marked) {
+    var codes = [], plain = '', last = 0, cur = null, m;
+    TAJ_RE.lastIndex = 0;
+    while ((m = TAJ_RE.exec(marked))) {
+      var seg = marked.slice(last, m.index);
+      for (var i = 0; i < seg.length; i++) { plain += seg.charAt(i); codes.push(cur); }
+      cur = (m[0] === ']') ? null : m[1];
+      last = TAJ_RE.lastIndex;
+    }
+    var tail = marked.slice(last);
+    for (var j = 0; j < tail.length; j++) { plain += tail.charAt(j); codes.push(cur); }
+    var toks = [], i2 = 0;
+    while (i2 < plain.length) {
+      if (/\s/.test(plain.charAt(i2))) { i2++; continue; }
+      var st = i2;
+      while (i2 < plain.length && !/\s/.test(plain.charAt(i2))) i2++;
+      var segs = [];
+      for (var k = st; k < i2; k++) {
+        var c = codes[k], lastSeg = segs[segs.length - 1];
+        if (lastSeg && lastSeg.code === c) lastSeg.text += plain.charAt(k);
+        else segs.push({ code: c, text: plain.charAt(k) });
+      }
+      toks.push(segs);
+    }
+    return toks;
+  }
+  function tajHtml(marked, only) {
+    var toks = tajWords(marked), out = '';
+    for (var i = 0; i < toks.length; i++) {
+      var segs = toks[i], inner = '';
+      for (var j = 0; j < segs.length; j++) {
+        var sg = segs[j];
+        if (sg.code && (!only || sg.code === only)) inner += '<span class="tj tj-' + sg.code + '">' + esc(sg.text) + '</span>';
+        else inner += esc(sg.text);
+      }
+      out += '<span class="qn-w2">' + inner + '</span> ';
+    }
+    return out;
+  }
+  function loadTajText(n) {
+    if (tajCache[n]) return Promise.resolve(tajCache[n]);
+    return api('https://api.alquran.cloud/v1/surah/' + n + '/quran-tajweed', 20000).then(function (j) {
+      var map = {};
+      (j.data.ayahs || []).forEach(function (a) { map[a.numberInSurah] = a.text; });
+      tajCache[n] = map;
+      return map;
+    });
+  }
+
+  function tajweedView() {
+    var html = viewBar('التجويد', 'أحكام بأمثلة من المصحف');
+    html += '<p class="bx-note" style="margin:0 2px 10px">الأمثلة كلها آيات حقيقية من المصحف، والألوان جاية من طبعة المصحف المجوّد (Al Quran Cloud). اضغط على أي حكم تشوف أمثلته.</p>';
+    html += '<div class="tj-legend">' + TAJ_ORDER.map(function (c) {
+      var r = (DATA.tajweed || {})[c];
+      if (!r) return '';
+      return '<span class="tj-leg"><i class="tj-dot tj-' + c + '"></i>' + esc(r.name) + '</span>';
+    }).join('') + '</div>';
+    html += '<div class="bx-list">' + TAJ_ORDER.map(function (c, i) {
+      var r = (DATA.tajweed || {})[c];
+      if (!r) return '';
+      return '<a class="bx-row" href="#/tajweed/r/' + c + '">' +
+        '<span class="bx-row-num">' + arNum(i + 1) + '</span>' +
+        '<span class="bx-row-main"><b>' + esc(r.name) + '</b><span>' + esc(r.note) + '</span></span>' +
+        '<span class="bx-row-chev">' + ico('chev') + '</span></a>';
+    }).join('') + '</div>';
+    html += '<p class="bx-note">اللي مش موجود هنا: مخارج الحروف وصفاتها والوقف والابتداء — محتاجة متن كامل من مصدر متحقَّق، ومسيبتها فاضية بدل ما أكتبها من غير مصدر.</p>';
+    app.innerHTML = html;
+  }
+
+  function tajweedRule(code) {
+    var r = (DATA.tajweed || {})[code];
+    var html = '<a class="rd-crumb" href="#/tajweed">التجويد ' + ico('chev') + '</a>';
+    if (!r) { app.innerHTML = html + '<div class="bx-empty"><b>الحكم مش موجود</b></div>'; return; }
+    html += '<div class="rd-head"><h1>' + esc(r.name) + '</h1><p>' + esc(r.note) + '</p></div>';
+    html += '<div class="tj-ex-wrap">' + r.ex.map(function (x) {
+      var sr = DATA.surahs[x.s - 1] || { name: 'سورة ' + x.s };
+      return '<div class="tj-ex">' +
+        '<div class="tj-ex-t">' + tajHtml(x.t, code) + '</div>' +
+        '<a class="tj-ex-r" href="#/quran/' + x.s + '/' + x.a + '">سورة ' + esc(sr.name) + ' · آية ' + arNum(x.a) + '</a>' +
+        '</div>';
+    }).join('') + '</div>';
+    html += '<p class="bx-note">المثال معروض بالنص المجوّد من طبعة المصحف المجوّد (Al Quran Cloud / quran-tajweed)، واللون هنا للحكم المختار بس.</p>';
+    app.innerHTML = html;
+  }
+
   /* ---------- sources ---------- */
   function sourcesView() {
     var html = viewBar('المصادر', 'مصدر كل محتوى');
@@ -1636,6 +1748,7 @@
     html += '<section class="bx-panel"><h3>صوت الكلمات</h3><p>لكل كلمة ملف صوتي لوحدها من <a href="https://quran.com" target="_blank" rel="noopener">Quran.com</a> (audio.qurancdn.com)، بنفس ترقيم كلمات الآية في المصحف.</p></section>';
     html += '<section class="bx-panel"><h3>الأذكار</h3><p>من «حصن المسلم» عبر <a href="https://www.hisnmuslim.com" target="_blank" rel="noopener">hisnmuslim.com</a>. النص بس، من غير صوت (ملفاتهم بتتقدّم على http ومش بتنفع على موقع https).</p></section>';
     html += '<section class="bx-panel"><h3>الأدعية</h3><p>آيات قرآنية بنص المصحف من Al Quran Cloud، مختارة ومجمّعة حسب الموضوع.</p></section>';
+    html += '<section class="bx-panel"><h3>التجويد</h3><p>نص المصحف المجوّد وألوان الأحكام من طبعة <span dir="ltr">quran-tajweed</span> على <a href="https://alquran.cloud" target="_blank" rel="noopener">Al Quran Cloud</a>، والأمثلة آيات حقيقية منها.</p></section>';
     html += '<section class="bx-panel"><h3>الأحاديث</h3><p>من <a href="https://hadeethenc.com" target="_blank" rel="noopener">موسوعة الحديث (hadeethenc.com)</a> — نص الحديث والحكم عليه والمصدر والشرح والمراجع كلها من عندهم زي ما هي.</p></section>';
     html += '<section class="bx-panel"><h3>الإذاعة</h3><p>إذاعة القرآن الكريم من القاهرة عبر <a href="https://www.radiojar.com" target="_blank" rel="noopener">RadioJar</a>، وإذاعتا الترتيل والتفسير من <a href="https://qurango.net" target="_blank" rel="noopener">Qurango</a>.</p></section>';
     html += '<section class="bx-panel"><h3>اللي مش موجود في النسخة دي</h3><p>صوت الأذان، وقسم «معلومة جديدة» اليومي — مالهمش مصدر متحقَّق أضيفه من غير تخمين.</p></section>';
@@ -1783,6 +1896,7 @@
       case 'quran': return parts[1] ? surahView(parseInt(parts[1], 10), parts[2] ? parseInt(parts[2], 10) : 0) : quranList();
       case 'saved': return savedView();
       case 'library': return libraryView();
+      case 'tajweed': return parts[1] === 'r' ? tajweedRule(parts[2]) : tajweedView();
       case 'hadith': return parts[1] === 'c' ? hadithList(parts[2]) : (parts[1] === 'h' ? hadithOne(parts[2]) : hadithHome());
       case 'radio': return radioView();
       case 'adhkar': return parts[1] ? adhkarCategory(parts[1]) : adhkarList();
