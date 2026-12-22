@@ -328,6 +328,7 @@
       { href: '#/library', icon: 'shelf', title: 'مكتبتي', sub: 'المحفوظ من الآيات والأحاديث' },
       { href: '#/tajweed', icon: 'scroll', title: 'التجويد', sub: 'أحكام بأمثلة' },
       { href: '#/explore', icon: 'pin', title: 'استكشف', sub: 'آيات وأقسام' },
+      { href: '#/games', icon: 'beads', title: 'اختبر حفظك', sub: 'أسئلة من المصحف' },
       { href: '#/khatma', icon: 'book', title: 'الختمة', sub: khSub() },
       { href: '#/sources', icon: 'info', title: 'المصادر', sub: 'مصدر كل محتوى' },
       { href: '#/install', icon: 'down', title: 'تثبيت التطبيق', sub: 'على الشاشة' }
@@ -1821,6 +1822,147 @@
     app.innerHTML = html;
   }
 
+
+  /* ---------- اختبر حفظك (ألعاب من نص القرآن نفسه) ---------- */
+  var GAME_POOL = [1, 2, 3, 4, 12, 18, 19, 23, 36, 55, 56, 67, 78, 87, 91, 93, 99, 103, 108, 112, 113, 114];
+  var gameCache = {};
+  function gameSurah(n) {
+    if (gameCache[n]) return Promise.resolve(gameCache[n]);
+    return api('https://api.alquran.cloud/v1/surah/' + n + '/quran-uthmani', 20000).then(function (j) {
+      var ay = j.data.ayahs.map(function (a) {
+        return { n: a.numberInSurah, text: a.text.replace(/\ufeff/g, '').replace(/\s+/g, ' ').trim() };
+      });
+      gameCache[n] = ay;
+      return ay;
+    });
+  }
+  function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+  function shuffle(a) {
+    var b = a.slice();
+    for (var i = b.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = b[i]; b[i] = b[j]; b[j] = t; }
+    return b;
+  }
+  function gameBest() { return store('noor-game-best') || { fill: 0, surah: 0 }; }
+  function gameSaveBest(mode, score, total) {
+    var b = gameBest();
+    if (total && (b[mode] || 0) < score) { b[mode] = score; store('noor-game-best', b); }
+  }
+
+  function gamesView() {
+    var b = gameBest();
+    var html = viewBar('اختبر حفظك', 'أسئلة من نص القرآن نفسه');
+    html += '<p class="bx-note" style="margin:0 2px 10px">الأسئلة بتتولّد من آيات المصحف نفسها، والإجابة الصح هي نص الآية اللي بعدها — مفيش سؤال مكتوب من عندنا.</p>';
+    html += '<div class="gm-cards">' +
+      '<a class="gm-card" href="#/games/play/fill"><b>أكمل الآية</b><span>يظهر أول الآية، وتختار تكملتها الصح من ٣</span>' +
+        (b.fill ? '<em>أحسن نتيجة: ' + arNum(b.fill) + ' من ٨</em>' : '') + '</a>' +
+      '<a class="gm-card" href="#/games/play/surah"><b>من أي سورة؟</b><span>آية من المصحف، وتختار السورة الصح من ٤</span>' +
+        (b.surah ? '<em>أحسن نتيجة: ' + arNum(b.surah) + ' من ٨</em>' : '') + '</a>' +
+      '</div>';
+    app.innerHTML = html;
+  }
+
+  function gamePlay(mode) {
+    var TOTAL = 8;
+    app.innerHTML = '<a class="rd-crumb" href="#/games">اختبر حفظك ' + ico('chev') + '</a>' +
+      '<div id="gmBox">' + loading('بيجهّز الأسئلة…') + '</div>';
+    var surahs = shuffle(GAME_POOL).slice(0, 4);
+    Promise.all(surahs.map(function (n) { return gameSurah(n).then(function (a) { return { n: n, ay: a }; }).catch(function () { return null; }); }))
+      .then(function (res) {
+        var pool = res.filter(Boolean);
+        if (pool.length < 2) throw new Error('no data');
+        var qs = [];
+        var guard = 0;
+        while (qs.length < TOTAL && guard++ < 200) {
+          var s1 = pick(pool);
+          var cand = s1.ay.filter(function (a) { return a.text.split(' ').length >= 7 && !(s1.n !== 1 && a.text.indexOf('بِسْمِ') === 0); });
+          if (!cand.length) continue;
+          var a1 = pick(cand);
+          var words = a1.text.split(' ');
+          var cut = Math.max(3, Math.floor(words.length / 2));
+          var head = words.slice(0, cut).join(' ');
+          var tail = words.slice(cut).join(' ');
+          if (mode === 'fill') {
+            var wrong = [];
+            var g2 = 0;
+            while (wrong.length < 2 && g2++ < 60) {
+              var s2 = pick(pool);
+              var a2 = pick(s2.ay);
+              var w2 = a2.text.split(' ');
+              if (w2.length < 4) continue;
+              var t2 = w2.slice(Math.max(1, Math.floor(w2.length / 2))).join(' ');
+              if (t2 === tail || wrong.indexOf(t2) !== -1) continue;
+              wrong.push(t2);
+            }
+            if (wrong.length < 2) continue;
+            qs.push({ kind: 'fill', head: head, tail: tail, opts: shuffle([tail].concat(wrong)), s: s1.n, a: a1.n });
+          } else {
+            var others = shuffle(GAME_POOL.filter(function (x) { return x !== s1.n; })).slice(0, 3);
+            if (others.length < 3) continue;
+            qs.push({
+              kind: 'surah', head: words.slice(0, Math.min(6, words.length)).join(' ') + ' …',
+              tail: '', opts: shuffle([s1.n].concat(others)).map(function (n) { return DATA.surahs[n - 1].name; }),
+              right: DATA.surahs[s1.n - 1].name, s: s1.n, a: a1.n
+            });
+          }
+        }
+        if (!qs.length) throw new Error('no questions');
+        runGame(mode, qs, TOTAL);
+      })
+      .catch(function () {
+        var b = document.getElementById('gmBox');
+        if (b) b.innerHTML = fail('الأسئلة مش راضية تتجهّز دلوقتي — اتأكد من النت وجرّب تاني.');
+      });
+  }
+
+  function runGame(mode, qs, TOTAL) {
+    var i = 0, score = 0;
+    function draw() {
+      var box = document.getElementById('gmBox');
+      if (!box) return;
+      if (i >= qs.length) {
+        var pct = Math.round(score / qs.length * 100);
+        gameSaveBest(mode, score, qs.length);
+        box.innerHTML = '<div class="gm-result">' +
+          '<div class="gm-score">' + arNum(score) + ' / ' + arNum(qs.length) + '</div>' +
+          '<p class="gm-verdict">' + (pct >= 80 ? 'ما شاء الله، حفظك قوي.' : (pct >= 50 ? 'كويس، وتقدر توصل لأحسن.' : 'محتاج مراجعة شوية، والمراجعة نور.')) + '</p>' +
+          '<div class="gm-acts"><a class="kh-btn kh-btn-g" href="#/games/play/' + mode + '">العب تاني</a>' +
+          '<a class="kh-btn" href="#/games">الألعاب</a></div>' +
+          '<p class="bx-note">النتيجة محفوظة على جهازك: ' + arNum(Math.max(score, gameBest()[mode] || 0)) + ' من ' + arNum(qs.length) + ' كأحسن نتيجة.</p>' +
+          '</div>';
+        return;
+      }
+      var q = qs[i];
+      box.innerHTML = '<div class="gm-head"><span>سؤال ' + arNum(i + 1) + ' من ' + arNum(qs.length) + '</span>' +
+        '<span>' + arNum(score) + ' صح</span></div>' +
+        '<div class="gm-bar"><i style="width:' + Math.round(i / qs.length * 100) + '%"></i></div>' +
+        '<div class="gm-verse">' + esc(q.head) + (q.tail ? ' <span class="gm-gap">…</span>' : '') + '</div>' +
+        '<div class="gm-opts">' + q.opts.map(function (o, k) {
+          return '<button class="gm-opt" type="button" data-o="' + k + '">' + esc(o) + '</button>';
+        }).join('') + '</div>' +
+        '<p class="gm-fb" id="gmFb"></p>';
+      [].forEach.call(box.querySelectorAll('[data-o]'), function (btn) {
+        btn.addEventListener('click', function () {
+          var val = q.opts[parseInt(btn.getAttribute('data-o'), 10)];
+          var right = q.kind === 'fill' ? q.tail : q.right;
+          var ok = val === right;
+          [].forEach.call(box.querySelectorAll('[data-o]'), function (b2) { b2.disabled = true; });
+          btn.classList.add(ok ? 'is-ok' : 'is-no');
+          if (!ok) {
+            [].forEach.call(box.querySelectorAll('[data-o]'), function (b2) {
+              if (b2.textContent === right) b2.classList.add('is-ok');
+            });
+          }
+          if (ok) score++;
+          var fb = document.getElementById('gmFb');
+          if (fb) fb.innerHTML = (ok ? 'صح ✓' : 'الصح: ' + esc(right)) +
+            ' — <a href="#/quran/' + q.s + '/' + q.a + '">سورة ' + esc(DATA.surahs[q.s - 1].name) + ' · آية ' + arNum(q.a) + '</a>';
+          setTimeout(function () { i++; draw(); }, ok ? 900 : 1900);
+        });
+      });
+    }
+    draw();
+  }
+
   /* ---------- sources ---------- */
   function sourcesView() {
     var html = viewBar('المصادر', 'مصدر كل محتوى');
@@ -1986,6 +2128,7 @@
       case 'tajweed': return parts[1] === 'r' ? tajweedRule(parts[2])
         : (parts[1] === 'm' ? matnLesson(parts[2]) : tajweedView());
       case 'explore': return exploreView();
+      case 'games': return parts[1] === 'play' ? gamePlay(parts[2]) : gamesView();
       case 'hadith': return parts[1] === 'c' ? hadithList(parts[2]) : (parts[1] === 'h' ? hadithOne(parts[2]) : hadithHome());
       case 'radio': return radioView();
       case 'adhkar': return parts[1] ? adhkarCategory(parts[1]) : adhkarList();

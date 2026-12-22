@@ -774,3 +774,28 @@ body.has-player{padding-bottom:186px}
 @media (prefers-reduced-motion: reduce){
   *{animation:none !important;transition:none !important}
 }
+
+/* ===== اختبر حفظك ===== */
+.gm-cards{display:flex;flex-direction:column;gap:10px}
+.gm-card{display:block;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;text-decoration:none;color:inherit;transition:transform .16s ease}
+.gm-card:active{transform:scale(.98)}
+.gm-card b{display:block;font-size:16px;color:var(--green);margin-bottom:6px}
+.gm-card span{display:block;font-size:12px;line-height:1.9;color:var(--ink-soft)}
+.gm-card em{display:block;margin-top:8px;font-style:normal;font-size:11px;font-weight:700;color:var(--gold)}
+.gm-head{display:flex;justify-content:space-between;font-size:12px;font-weight:800;color:var(--ink-soft);margin:6px 2px 8px}
+.gm-bar{height:7px;border-radius:99px;background:var(--bg-soft);border:1px solid var(--line);overflow:hidden;margin-bottom:14px}
+.gm-bar i{display:block;height:100%;background:var(--green);transition:width .25s ease}
+.gm-verse{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;font-family:"Amiri Quran","Amiri",serif;font-size:20px;line-height:2.1;color:var(--ink);text-align:center}
+.gm-gap{color:var(--gold);letter-spacing:2px}
+.gm-opts{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.gm-opt{width:100%;text-align:right;padding:13px 15px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-family:inherit;font-size:13px;line-height:1.9;color:var(--ink);cursor:pointer}
+.gm-opt:disabled{opacity:.85}
+.gm-opt.is-ok{background:#e8f5ec;border-color:#bfe3cb;color:#2e7d4f;font-weight:700}
+.gm-opt.is-no{background:#fdecec;border-color:#f3c9c9;color:#a33b2c}
+.gm-fb{min-height:20px;margin:10px 2px 0;font-size:12px;line-height:1.9;color:var(--ink-soft);text-align:center}
+.gm-fb a{color:var(--green);text-decoration:none;font-weight:700}
+.gm-result{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px 16px;text-align:center;margin-top:6px}
+.gm-score{font-size:34px;font-weight:800;color:var(--green)}
+.gm-verdict{font-size:13.5px;color:var(--ink);margin:8px 0 16px}
+.gm-acts{display:flex;gap:8px}
+.gm-acts .kh-btn{display:block;text-align:center;text-decoration:none;line-height:1.6}
