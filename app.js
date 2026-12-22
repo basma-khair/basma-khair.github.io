@@ -22,6 +22,125 @@
     { id: 'tafseer', name: 'إذاعة التفسير', sub: 'تفسير متواصل للقرآن الكريم', city: 'بث مباشر',
       urls: ['https://qurango.net/radio/tafseer'] }
   ];
+  /* ---------- التفسير: الأنواع ---------- */
+  var TAFSIRS = [
+    { key: 'muyassar',  name: 'التفسير الميسر',          src: 'qc', id: 16 },
+    { key: 'saadi',     name: 'تفسير السعدي',            src: 'qc', id: 91 },
+    { key: 'ibnkathir', name: 'تفسير ابن كثير',          src: 'qc', id: 14 },
+    { key: 'tabari',    name: 'تفسير الطبري',            src: 'qc', id: 15 },
+    { key: 'qurtubi',   name: 'تفسير القرطبي',           src: 'qc', id: 90 },
+    { key: 'baghawi',   name: 'تفسير البغوي',            src: 'qc', id: 94 },
+    { key: 'wasit',     name: 'التفسير الوسيط (طنطاوي)', src: 'qc', id: 93 },
+    { key: 'jalalayn',  name: 'تفسير الجلالين',          src: 'ac', ed: 'ar.jalalayn' }
+  ];
+  function tafsirIdx() {
+    var k = store('noor-tafsir');
+    for (var i = 0; i < TAFSIRS.length; i++) if (TAFSIRS[i].key === k) return i;
+    return 0;
+  }
+  var tafMem = {};
+  function cleanTafsir(raw) {
+    return String(raw || '')
+      .replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n')
+      .replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+      .replace(/\n{3,}/g, '\n\n').trim();
+  }
+  function saveTafDisk(lsKey, a, txt) {
+    try {
+      if (txt.length > 60000) return;
+      var d = store(lsKey) || {};
+      d[a] = txt;
+      store(lsKey, d);
+      var keys = (store('noor-taf-keys') || []).filter(function (x) { return x !== lsKey; });
+      keys.unshift(lsKey);
+      while (keys.length > 6) { var drop = keys.pop(); try { localStorage.removeItem(drop); } catch (e) {} }
+      store('noor-taf-keys', keys);
+    } catch (e) {}
+  }
+  function fetchTafsir(s, a, ed) {
+    var k = s + '|' + ed.key + '|' + a;
+    if (tafMem[k] !== undefined) return Promise.resolve(tafMem[k]);
+    var lsKey = 'noor-taf-' + ed.key + '-' + s;
+    var disk = store(lsKey);
+    if (disk && disk[a] !== undefined) { tafMem[k] = disk[a]; return Promise.resolve(disk[a]); }
+    var url = ed.src === 'ac'
+      ? 'https://api.alquran.cloud/v1/ayah/' + s + ':' + a + '/' + ed.ed
+      : 'https://api.quran.com/api/v4/tafsirs/' + ed.id + '/by_ayah/' + s + ':' + a;
+    return api(url, 20000).then(function (j) {
+      var raw = ed.src === 'ac' ? ((j.data && j.data.text) || '') : ((j.tafsir && j.tafsir.text) || '');
+      var txt = cleanTafsir(raw);
+      tafMem[k] = txt;
+      saveTafDisk(lsKey, a, txt);
+      return txt;
+    });
+  }
+
+  /* ---------- صوت الكلمة ---------- */
+  var AR_LET = /[ء-غف-يٱ-ۓۺ-ۿ]/;
+  var AR_DIAC = /[ؐ-ًؚ-ٰٟۖ-ۭـ]/g;
+  function normAr(t) {
+    return String(t).replace(AR_DIAC, '').replace(/[آأإٱ]/g, 'ا');
+  }
+  function pad3(n) { n = String(n); while (n.length < 3) n = '0' + n; return n; }
+  function wordUrl(s, a, w) { return 'https://audio.qurancdn.com/wbw/' + pad3(s) + '_' + pad3(a) + '_' + pad3(w) + '.mp3'; }
+  var wAudio = null, wTimer = null, wOn = null;
+  function playWord(el) {
+    if (!wAudio) { wAudio = new Audio(); wAudio.preload = 'auto'; }
+    if (qAudio && !qAudio.paused) { try { qAudio.pause(); } catch (e) {} if (typeof syncPlayer === 'function') syncPlayer(); }
+    if (wOn && wOn !== el) wOn.classList.remove('is-word-on');
+    wOn = el;
+    el.classList.add('is-word-on');
+    clearTimeout(wTimer);
+    wTimer = setTimeout(function () { el.classList.remove('is-word-on'); }, 3000);
+    wAudio.onended = wAudio.onerror = function () {
+      clearTimeout(wTimer);
+      el.classList.remove('is-word-on');
+    };
+    try { wAudio.pause(); } catch (e) {}
+    wAudio.src = wordUrl(+el.getAttribute('data-s'), +el.getAttribute('data-a'), +el.getAttribute('data-w'));
+    var pr = wAudio.play();
+    if (pr && pr.catch) pr.catch(function () { el.classList.remove('is-word-on'); });
+  }
+  function ayahWords(s, a, text) {
+    var toks = String(text).split(/\s+/).filter(Boolean);
+    if (s !== 1 && s !== 9 && a === 1 && toks.length > 4 &&
+        normAr(toks.slice(0, 4).join(' ')) === normAr(BASMALA)) toks = toks.slice(4);
+    var out = '', wi = 0;
+    for (var i = 0; i < toks.length; i++) {
+      var t = toks[i];
+      if (!AR_LET.test(t)) { out += '<span class="qn-wm">' + esc(t) + '</span> '; continue; }
+      if (t === 'إِلْ' && toks[i + 1] === 'يَاسِينَ') { t = t + ' ' + toks[i + 1]; i++; }
+      wi++;
+      out += '<span class="qn-w" data-s="' + s + '" data-a="' + a + '" data-w="' + wi + '">' + esc(t) + '</span> ';
+    }
+    return out;
+  }
+
+  /* ---------- الآيات المحفوظة ---------- */
+  function savedList() { var v = store('noor-saved'); return Array.isArray(v) ? v : []; }
+  function isSaved(s, a) {
+    return savedList().some(function (x) { return x.s === s && x.a === a; });
+  }
+  function markAyah(s, a, on) {
+    var cur = parseInt((location.hash.split('/')[2] || '0'), 10);
+    if (cur !== s) return;
+    var el = document.querySelector('#qMushaf .qn-v[data-a="' + a + '"]');
+    if (el) el.classList[on ? 'add' : 'remove']('is-saved');
+  }
+  function toggleSave(s, a, txt) {
+    if (isSaved(s, a)) {
+      store('noor-saved', savedList().filter(function (x) { return !(x.s === s && x.a === a); }));
+      markAyah(s, a, false);
+      return false;
+    }
+    var list = savedList().filter(function (x) { return !(x.s === s && x.a === a); });
+    list.unshift({ s: s, a: a, t: String(txt || '').replace(/\s+/g, ' ').trim().slice(0, 140), at: Date.now() });
+    store('noor-saved', list);
+    markAyah(s, a, true);
+    return true;
+  }
+
   var ICONS = {
     quran: '<path d="M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z"/><path d="M8 7h7M8 11h7M8 15h5"/>',
     radio: '<circle cx="12" cy="12" r="2.5"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.5 4.5a10.6 10.6 0 0 0 0 15M19.5 4.5a10.6 10.6 0 0 1 0 15"/>',
@@ -41,6 +160,8 @@
     replay: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><text x="12" y="16" font-size="7" text-anchor="middle" fill="currentColor" stroke="none" font-family="Tajawal,sans-serif">10</text>',
     fwd: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/><text x="12" y="16" font-size="7" text-anchor="middle" fill="currentColor" stroke="none" font-family="Tajawal,sans-serif">10</text>',
     close: '<path d="M6 6l12 12M18 6 6 18"/>',
+    bookmark: '<path d="M6 4h12v17l-6-4.2L6 21z"/>',
+    check: '<path d="M4.5 12.5 9 17 19.5 6.5"/>',
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
 };
 
@@ -193,7 +314,8 @@
       { href: '#/duas', icon: 'dua', title: 'الأدعية', sub: 'من القرآن' },
       { href: '#/times', icon: 'clock', title: 'المواقيت', sub: 'مواقيت اليوم' },
       { href: '#/tasbih', icon: 'beads', title: 'السبحة', sub: 'عدّ التسبيح' },
-      { href: '#/khatma', icon: 'book', title: 'الختمة', sub: 'متابعة الورد' },
+      { href: '#/saved', icon: 'bookmark', title: 'المحفوظات', sub: 'آياتك المحفوظة' },
+      { href: '#/khatma', icon: 'book', title: 'الختمة', sub: khSub() },
       { href: '#/sources', icon: 'info', title: 'المصادر', sub: 'مصدر كل محتوى' },
       { href: '#/install', icon: 'down', title: 'تثبيت التطبيق', sub: 'على الشاشة' }
     ].map(function (c) {
@@ -396,7 +518,7 @@
     });
   }
 
-  function surahView(n) {
+  function surahView(n, targetA) {
     var s = DATA.surahs.filter(function (x) { return x.n === n; })[0];
     if (!s) return notFound();
     var r = reciter(), f = QFONTS[qFontIdx()];
@@ -419,13 +541,14 @@
     html += '<button class="qn-rec-pick" type="button" id="qRecPick">تغيير القارئ — ' + esc(r.n) + ' <span>(' + DATA.reciters.length + ' قارئ)</span></button>';
 
     html += '<div id="qTafsir" hidden></div>';
+    html += '<p class="qn-hint">اضغط على أي كلمة تسمعها لوحدها، واضغط ﴿رقم الآية﴾ يفتح التفسير والحفظ.</p>';
     html += '<div class="qn-mushaf" id="qMushaf" style="--qfont:' + f.css + ';--qfs:' + qSize() + 'px">' + loading('بيجيب السورة…') + '</div>';
 
     app.innerHTML = html;
     bindSurahControls(n, s);
 
     loadSurahText(n).then(function (data) {
-      renderMushaf(data);
+      renderMushaf(data, n, targetA);
       loadAudioSize(n);
     }).catch(function (e) {
       var box = document.getElementById('qMushaf');
@@ -442,8 +565,9 @@
       var out = ayahs.map(function (a, i) {
         var txt = a.text.replace(/^\ufeff/, '');
         // المصدر بيحط البسملة في أول آية من كل سورة (ما عدا التوبة) — نفصلها زي المصحف
-        if (i === 0 && n !== 1 && n !== 9 && BASMALA && txt.indexOf(BASMALA) === 0) {
-          txt = txt.slice(BASMALA.length).replace(/^\s+/, '');
+        if (i === 0 && n !== 1 && n !== 9 && BASMALA) {
+          var bt = txt.split(/\s+/).filter(Boolean);
+          if (bt.length > 4 && normAr(bt.slice(0, 4).join(' ')) === normAr(BASMALA)) txt = bt.slice(4).join(' ');
         }
         return { n: a.numberInSurah, text: txt, juz: a.juz, hizb: Math.ceil(a.hizbQuarter / 4) };
       });
@@ -452,12 +576,11 @@
     });
   }
 
-  function renderMushaf(ayahs) {
+  function renderMushaf(ayahs, n, targetA) {
     var box = document.getElementById('qMushaf');
     if (!box) return;
     var html = '', lastJuz = 0, lastHizb = 0;
-    var curSurah = parseInt((location.hash.split('/')[2] || '0'), 10);
-    if (curSurah !== 1 && curSurah !== 9) html += '<div class="qn-basmala">' + esc(BASMALA) + '</div>';
+    if (n !== 1 && n !== 9) html += '<div class="qn-basmala">' + esc(BASMALA) + '</div>';
     ayahs.forEach(function (a) {
       if (a.juz !== lastJuz) {
         html += '<div class="qn-label">الجزء ' + (ORD[a.juz - 1] || a.juz) + '</div>';
@@ -467,50 +590,109 @@
         html += '<div class="qn-label qn-label-hizb">الحزب ' + (ORD[a.hizb - 1] || a.hizb) + '</div>';
         lastHizb = a.hizb;
       }
-      html += '<span class="qn-v" data-a="' + a.n + '">' + esc(a.text) +
+      html += '<span class="qn-v' + (isSaved(n, a.n) ? ' is-saved' : '') + '" data-a="' + a.n + '">' +
+        ayahWords(n, a.n, a.text) +
         '<button class="qn-vnum" type="button" data-ayah="' + a.n + '" aria-label="تفسير الآية ' + a.n + '">﴿' + arNum(a.n) + '﴾</button> </span>';
     });
     box.innerHTML = '<div class="qn-flow">' + html + '</div>';
-    [].forEach.call(box.querySelectorAll('[data-ayah]'), function (b) {
-      b.addEventListener('click', function (ev) {
-        ev.stopPropagation();
-        openTafsir(parseInt(b.getAttribute('data-ayah'), 10));
-      });
+    box.addEventListener('click', function (ev) {
+      var num = ev.target.closest('[data-ayah]');
+      if (num) { ev.stopPropagation(); openTafsir(parseInt(num.getAttribute('data-ayah'), 10)); return; }
+      var w = ev.target.closest('.qn-w');
+      if (w) { ev.preventDefault(); playWord(w); }
     });
+    if (targetA) {
+      var hit = box.querySelector('.qn-v[data-a="' + targetA + '"]');
+      if (hit) {
+        hit.classList.add('is-jump');
+        setTimeout(function () { hit.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 80);
+        setTimeout(function () { hit.classList.remove('is-jump'); }, 4200);
+      }
+    }
   }
 
   function openTafsir(num) {
     var panel = document.getElementById('qTafsir');
     if (!panel) return;
     var n = parseInt((location.hash.split('/')[2] || '1'), 10);
+    var ed = TAFSIRS[tafsirIdx()];
+    var on = isSaved(n, num);
     panel.hidden = false;
-    panel.innerHTML = '<div class="bx-panel" style="margin:12px 0 0">' +
-      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">' +
-      '<b style="font-size:13.5px">تفسير الآية ' + arNum(num) + '</b>' +
-      '<button class="qn-chip" type="button" id="qTafsirClose">إغلاق</button></div>' +
-      '<div class="qn-tafsir-head">' + DATA.tafsirs.map(function (t, k) {
-        return '<button class="qn-chip" type="button" data-t="' + t.id + '" aria-pressed="' + (k === 0) + '">' + esc(t.name) + '</button>';
-      }).join('') + '</div><div class="qn-tafsir-body" id="qTafsirBody">' + loading('بيجيب التفسير…') + '</div></div>';
+    panel.innerHTML = '<div class="qn-taf">' +
+      '<div class="qn-taf-top"><b>تفسير الآية ' + arNum(num) + '</b>' +
+      '<div class="qn-taf-acts">' +
+        '<button class="qn-mini' + (on ? ' is-on' : '') + '" type="button" id="qSaveAyah">' + ico('bookmark') + '<span>' + (on ? 'محفوظة' : 'حفظ') + '</span></button>' +
+        '<button class="qn-mini" type="button" id="qTafsirClose">إغلاق</button>' +
+      '</div></div>' +
+      '<button class="qn-edpick" type="button" id="qEdPick" aria-haspopup="dialog">' +
+        '<span id="qEdName">' + esc(ed.name) + '</span>' + ico('chev') + '</button>' +
+      '<div class="qn-tafsir-body" id="qTafsirBody" style="--qfs:' + qSize() + 'px">' + loading('بيجيب التفسير…') + '</div></div>';
     document.getElementById('qTafsirClose').addEventListener('click', function () { panel.hidden = true; });
-    [].forEach.call(panel.querySelectorAll('[data-t]'), function (chip) {
-      chip.addEventListener('click', function () {
-        [].forEach.call(panel.querySelectorAll('[data-t]'), function (c) { c.setAttribute('aria-pressed', 'false'); });
-        chip.setAttribute('aria-pressed', 'true');
-        loadTafsir(n, num, chip.getAttribute('data-t'), document.getElementById('qTafsirBody'));
-      });
+    document.getElementById('qEdPick').addEventListener('click', function () { openEdSheet(n, num); });
+    document.getElementById('qSaveAyah').addEventListener('click', function () {
+      var arr = surahCache[n] || [];
+      var ay = arr.filter(function (x) { return x.n === num; })[0];
+      var now = toggleSave(n, num, ay ? ay.text : '');
+      var b = document.getElementById('qSaveAyah');
+      if (b) {
+        b.className = 'qn-mini' + (now ? ' is-on' : '');
+        b.innerHTML = ico('bookmark') + '<span>' + (now ? 'محفوظة' : 'حفظ') + '</span>';
+      }
     });
-    loadTafsir(n, num, DATA.tafsirs[0].id, document.getElementById('qTafsirBody'));
+    loadTafsir(n, num, ed, document.getElementById('qTafsirBody'));
     panel.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
 
-  function loadTafsir(s, a, id, target) {
+  function openEdSheet(s, a) {
+    closeEdSheet();
+    var cur = tafsirIdx();
+    var wrap = document.createElement('div');
+    wrap.className = 'qn-sheet-wrap';
+    wrap.id = 'qEdSheet';
+    wrap.innerHTML = '<div class="qn-sheet-back"></div><div class="qn-sheet" role="dialog" aria-modal="true" aria-label="نوع التفسير">' +
+      '<div class="qn-sheet-grip"></div>' +
+      TAFSIRS.map(function (t, i) {
+        return '<button class="qn-sheet-row" type="button" data-ed="' + i + '"' + (i === cur ? ' aria-current="true"' : '') + '>' +
+          '<span>' + esc(t.name) + '</span>' + (i === cur ? ico('check') : '') + '</button>';
+      }).join('') +
+      '<button class="qn-sheet-row qn-sheet-hide" type="button" data-hide="1"><span>إخفاء</span></button></div>';
+    document.body.appendChild(wrap);
+    wrap.querySelector('.qn-sheet-back').addEventListener('click', closeEdSheet);
+    [].forEach.call(wrap.querySelectorAll('[data-ed]'), function (b) {
+      b.addEventListener('click', function () {
+        var k = parseInt(b.getAttribute('data-ed'), 10);
+        store('noor-tafsir', TAFSIRS[k].key);
+        closeEdSheet();
+        var nm = document.getElementById('qEdName');
+        if (nm) nm.textContent = TAFSIRS[k].name;
+        loadTafsir(s, a, TAFSIRS[k], document.getElementById('qTafsirBody'));
+      });
+    });
+    wrap.querySelector('[data-hide]').addEventListener('click', function () {
+      closeEdSheet();
+      var pn = document.getElementById('qTafsir');
+      if (pn) pn.hidden = true;
+    });
+  }
+  function closeEdSheet() {
+    var w = document.getElementById('qEdSheet');
+    if (w && w.parentNode) w.parentNode.removeChild(w);
+  }
+
+  function loadTafsir(s, a, ed, target) {
+    if (!target) return;
+    var body = document.getElementById('qTafsirBody');
+    if (body) body.style.setProperty('--qfs', qSize() + 'px');
+    var cached = tafMem[s + '|' + ed.key + '|' + a];
+    if (cached !== undefined) { paintTafsir(target, cached); return; }
     target.innerHTML = loading('بيجيب التفسير…');
-    api('https://api.quran.com/api/v4/tafsirs/' + id + '/by_ayah/' + s + ':' + a, 15000).then(function (j) {
-      var html = (j.tafsir && j.tafsir.text) || '';
-      var txt = html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n').replace(/<[^>]+>/g, '').replace(/\n{2,}/g, '\n\n').trim();
-      target.innerHTML = txt ? txt.split('\n').filter(Boolean).map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('')
-        : '<p>مفيش نص تفسير متاح للآية دي في المصدر المختار.</p>';
-    }).catch(function () { target.innerHTML = '<p>مش قادر أجيب التفسير دلوقتي.</p>'; });
+    fetchTafsir(s, a, ed).then(function (txt) { paintTafsir(target, txt); })
+      .catch(function () { target.innerHTML = '<p>مش قادر أجيب التفسير دلوقتي.</p>'; });
+  }
+  function paintTafsir(target, txt) {
+    target.innerHTML = txt
+      ? txt.split('\n').filter(function (x) { return x.trim(); }).map(function (par) { return '<p>' + esc(par) + '</p>'; }).join('')
+      : '<p>مفيش نص تفسير متاح للآية دي في المصدر المختار.</p>';
   }
 
   function loadAudioSize(n) {
@@ -532,6 +714,8 @@
       sz = Math.max(18, Math.min(44, sz));
       store('noor-qsize', sz);
       if (mf) mf.style.setProperty('--qfs', sz + 'px');
+      var tbz = document.getElementById('qTafsirBody');
+      if (tbz) tbz.style.setProperty('--qfs', sz + 'px');
     }
     if (plus) plus.addEventListener('click', function () { applySize(qSize() + 2); });
     if (minus) minus.addEventListener('click', function () { applySize(qSize() - 2); });
@@ -1073,28 +1257,197 @@
   }
 
   /* ---------- khatma ---------- */
+  /* ---------- الختمة (على منطق كنوز المحراب) ---------- */
+  var KH_KEY = 'noor-khatma';
+  var KH_PAGES = 604;
+  var KH_PRESETS = [3, 7, 10, 15, 20, 30, 60, 90];
+  var khPick = 30, khArmed = false, khArmT = null;
+  function khISO(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function khToday0() { var d = new Date(); d.setHours(0, 0, 0, 0); return d; }
+  function khState() {
+    var st = store(KH_KEY);
+    if (st && st.days && st.start && Array.isArray(st.done)) return st;
+    return null;
+  }
+  function khRange(days, t) {
+    var from = Math.floor(t * KH_PAGES / days) + 1;
+    var to = Math.max(from, Math.floor((t + 1) * KH_PAGES / days));
+    return { from: from, to: to };
+  }
+  function khPageStart(pg) { return DATA.pages[Math.max(0, Math.min(KH_PAGES - 1, pg - 1))]; }
+  function khPageName(pg) {
+    var q = khPageStart(pg);
+    var sr = DATA.surahs[q[0] - 1] || { name: 'سورة' };
+    return sr.name + ' ' + arNum(q[1]);
+  }
+  function khPortion(r) {
+    return 'صفحة ' + arNum(r.from) + (r.to > r.from ? '–' + arNum(r.to) : '') + ' · ' + khPageName(r.from);
+  }
+  function khDayIdx(st) {
+    var a = new Date(st.start + 'T00:00:00'); a.setHours(0, 0, 0, 0);
+    return Math.min(st.days - 1, Math.max(0, Math.round((khToday0() - a) / 86400000)));
+  }
+  function khRate(days) { return String(Math.round(KH_PAGES / days * 10) / 10).replace('.', '٫'); }
+  function khSub() {
+    var st = khState();
+    if (!st) return 'ابدأ ختمة';
+    return arNum(st.done.length) + ' / ' + arNum(st.days) + ' يوم';
+  }
+  function khRing(pct) {
+    var off = (100.5 * (1 - pct / 100)).toFixed(1);
+    return '<svg viewBox="0 0 40 40" aria-hidden="true">' +
+      '<circle cx="20" cy="20" r="16" fill="none" stroke="var(--line)" stroke-width="3.4"/>' +
+      '<circle cx="20" cy="20" r="16" fill="none" stroke="var(--green)" stroke-width="3.4" stroke-linecap="round" ' +
+      'stroke-dasharray="100.5" stroke-dashoffset="' + off + '" transform="rotate(-90 20 20)"/></svg>';
+  }
+  function khNextUndone(st) {
+    for (var i = 0; i < st.days; i++) if (st.done.indexOf(i) === -1) return i;
+    return -1;
+  }
+
   function khatmaView() {
-    var st = store('noor-khatma') || { start: dkey(new Date()), days: 30, done: {} };
-    var doneCount = Object.keys(st.done).length;
-    var pct = Math.round(doneCount / st.days * 100);
-    var html = viewBar('الختمة', 'ورد ٣٠ يوم');
-    html += '<section class="bx-panel"><h3>تقدّمك</h3>' +
-      '<div class="kh-bar"><i style="width:' + pct + '%"></i></div>' +
-      '<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--ink-soft)">' +
-      '<span>' + doneCount + ' من ' + st.days + ' يوم</span><span>' + pct + '%</span></div></section>';
-    html += '<div class="kh-grid">' + Array.apply(null, Array(st.days)).map(function (_, i) {
-      var d = i + 1;
-      return '<button class="kh-cell' + (st.done[d] ? ' done' : '') + '" type="button" data-day="' + d + '">' + d + '</button>';
-    }).join('') + '</div>';
-    html += '<p class="bx-note">اضغط على اليوم لما تخلص وردك. التقدّم بيتحفظ على جهازك بس.</p>';
-    app.innerHTML = html;
-    [].forEach.call(document.querySelectorAll('[data-day]'), function (b) {
-      b.addEventListener('click', function () {
-        var cur = store('noor-khatma') || { start: dkey(new Date()), days: 30, done: {} };
-        var d = b.getAttribute('data-day');
-        if (cur.done[d]) delete cur.done[d]; else cur.done[d] = true;
-        store('noor-khatma', cur);
+    var st = khState();
+    var html = viewBar('ختمة القرآن', '٦٠٤ صفحة مقسّمة على أيامك');
+
+    if (!st) {
+      if (KH_PRESETS.indexOf(khPick) === -1) { khPick = 30; }
+      html += '<p class="bx-note" style="margin:0 2px 12px">اختر عدد الأيام اللي عايز تختم فيها القرآن، ونقسّم لك صفحات المصحف (٦٠٤ صفحة) على الأيام بالتساوي، ونتابع معك وِردك كل يوم.</p>';
+      html += '<div class="kh-lbl">عدد الأيام</div><div class="kh-pills">' +
+        KH_PRESETS.map(function (d) {
+          return '<button class="kh-pill' + (khPick === d ? ' on' : '') + '" type="button" data-khd="' + d + '" aria-checked="' + (khPick === d) + '">' + arNum(d) + '</button>';
+        }).join('') + '</div>';
+      html += '<div class="kh-cus"><input class="bx-input" id="khIn" type="number" inputmode="numeric" min="1" max="365" placeholder="عدد آخر"></div>';
+      html += '<div class="kh-sel">' + khRate(khPick) + ' صفحة في اليوم</div>';
+      html += '<button class="kh-btn kh-btn-g kh-new" type="button" data-kh="start">ابدأ الختمة</button>';
+      app.innerHTML = html;
+      [].forEach.call(document.querySelectorAll('[data-khd]'), function (b) {
+        b.addEventListener('click', function () {
+          khPick = parseInt(b.getAttribute('data-khd'), 10);
+          khatmaView();
+        });
+      });
+      var inp = document.getElementById('khIn');
+      if (inp) inp.addEventListener('input', function () {
+        var v = Math.round(Number(inp.value));
+        if (v >= 1 && v <= 365) {
+          khPick = v;
+          var sel = document.querySelector('.kh-sel');
+          if (sel) sel.textContent = khRate(v) + ' صفحة في اليوم';
+          [].forEach.call(document.querySelectorAll('[data-khd]'), function (x) { x.className = 'kh-pill'; x.setAttribute('aria-checked', 'false'); });
+        }
+      });
+      var sb = document.querySelector('[data-kh="start"]');
+      if (sb) sb.addEventListener('click', function () {
+        store(KH_KEY, { days: khPick, start: khISO(khToday0()), done: [] });
         khatmaView();
+      });
+      return;
+    }
+
+    var today = khDayIdx(st);
+    var next = khNextUndone(st);
+    var finished = next === -1;
+    var day = finished ? today : next;
+    var part = khRange(st.days, day);
+    var pct = Math.round(st.done.length / st.days * 100);
+    var pctTxt = arNum(pct) + '٪';
+
+    html += '<div class="kh-card"><div class="kh-ring">' + khRing(pct) + '<b>' + pctTxt + '</b></div>' +
+      '<div class="kh-tx"><b>' + (finished ? 'أتممت الختمة' : 'وِرد اليوم') + '</b>' +
+      '<small>' + arNum(st.days) + ' يوم · ' + khRate(st.days) + ' صفحة في اليوم</small></div></div>';
+
+    if (finished) {
+      html += '<div class="kh-done">ما شاء الله، أتممت الختمة. 🎉<br>تقدر تبدأ ختمة جديدة من تحت.</div>';
+    } else {
+      html += '<div class="kh-today"><div class="t1">وِرد اليوم</div>' +
+        '<div class="t2">اليوم ' + arNum(day + 1) + ' / ' + arNum(st.days) + ' — ' + khPortion(part) + '</div>' +
+        '<div class="kh-btns">' +
+          '<button class="kh-btn kh-btn-g" type="button" data-kh="read">اقرأ الآن</button>' +
+          '<button class="kh-btn" type="button" data-kh="done">قرأته ✓</button>' +
+        '</div></div>';
+    }
+
+    html += '<div class="kh-bar"><i style="width:' + pct + '%"></i></div>';
+    html += '<div class="kh-meta"><span>خلصت <b>' + arNum(st.done.length) + '</b> من ' + arNum(st.days) + ' يوم</span><span>' + pctTxt + '</span></div>';
+
+    html += '<div class="kh-lbl">كل الأيام</div><div class="kh-days">';
+    for (var i = 0; i < st.days; i++) {
+      var r = khRange(st.days, i);
+      var on = st.done.indexOf(i) !== -1;
+      html += '<label class="kh-day' + (on ? ' on' : '') + (i === today ? ' is-today' : '') + '">' +
+        '<input type="checkbox" data-day="' + i + '"' + (on ? ' checked' : '') + '>' +
+        '<span class="n">اليوم ' + arNum(i + 1) + '</span>' +
+        '<span class="p">' + khPortion(r) + '</span></label>';
+    }
+    html += '</div>';
+    html += '<p class="bx-note">يُحفظ تقدّمك على الجهاز ده، ويرجع زي ما هو لما تفتح التطبيق تاني.</p>';
+    html += '<button class="kh-btn kh-btn-g kh-new" type="button" data-kh="reset">' + (khArmed ? 'ختمة جديدة؟ سيُمسح تقدّمك الحالي.' : 'ختمة جديدة') + '</button>';
+
+    app.innerHTML = html;
+
+    [].forEach.call(document.querySelectorAll('[data-day]'), function (cb) {
+      cb.addEventListener('change', function () {
+        var cur = khState();
+        if (!cur) return;
+        var d = parseInt(cb.getAttribute('data-day'), 10);
+        if (cb.checked) { if (cur.done.indexOf(d) === -1) cur.done.push(d); }
+        else cur.done = cur.done.filter(function (x) { return x !== d; });
+        store(KH_KEY, cur);
+        khatmaView();
+      });
+    });
+    [].forEach.call(document.querySelectorAll('[data-kh]'), function (b) {
+      b.addEventListener('click', function () {
+        var act = b.getAttribute('data-kh');
+        var cur = khState();
+        if (!cur) return;
+        if (act === 'done') {
+          var k = khNextUndone(cur);
+          if (k !== -1) { cur.done.push(k); store(KH_KEY, cur); khatmaView(); }
+        } else if (act === 'read') {
+          var rr = khRange(cur.days, khNextUndone(cur) === -1 ? khDayIdx(cur) : khNextUndone(cur));
+          var pg = khPageStart(rr.from);
+          location.hash = '#/quran/' + pg[0] + '/' + pg[1];
+        } else if (act === 'reset') {
+          if (khArmed) {
+            khArmed = false;
+            if (khArmT) clearTimeout(khArmT);
+            store(KH_KEY, null);
+            khatmaView();
+          } else {
+            khArmed = true;
+            khatmaView();
+            if (khArmT) clearTimeout(khArmT);
+            khArmT = setTimeout(function () { khArmed = false; khatmaView(); }, 5000);
+          }
+        }
+      });
+    });
+  }
+
+  /* ---------- المحفوظات ---------- */
+  function savedView() {
+    var list = savedList();
+    var html = viewBar('المحفوظات', list.length ? list.length + ' آية محفوظة' : 'مفيش آيات محفوظة');
+    if (!list.length) {
+      html += '<div class="bx-empty"><b>مفيش آيات محفوظة لسه</b>افتح أي سورة، اضغط على رقم الآية ﴿١﴾ عشان يفتح التفسير، وبعدها اضغط «حفظ». الآية هتتعلّم في المصحف وتظهر هنا على طول.</div>';
+      app.innerHTML = html;
+      return;
+    }
+    html += '<div class="sv-list">' + list.map(function (x, i) {
+      var sr = DATA.surahs[x.s - 1] || { name: 'سورة ' + x.s };
+      return '<div class="sv-row">' +
+        '<a class="sv-main" href="#/quran/' + x.s + '/' + x.a + '">' +
+          '<b>سورة ' + esc(sr.name) + ' · آية ' + arNum(x.a) + '</b>' +
+          '<span>' + esc(x.t) + '</span></a>' +
+        '<button class="sv-del" type="button" data-del="' + i + '" aria-label="إزالة من المحفوظات">' + ico('close') + '</button></div>';
+    }).join('') + '</div>';
+    app.innerHTML = html;
+    [].forEach.call(document.querySelectorAll('[data-del]'), function (b) {
+      b.addEventListener('click', function () {
+        var idx = parseInt(b.getAttribute('data-del'), 10);
+        store('noor-saved', savedList().filter(function (x, kk) { return kk !== idx; }));
+        savedView();
       });
     });
   }
@@ -1106,8 +1459,10 @@
     html += '<section class="bx-panel"><h3>مواقيت الصلاة</h3><p>من <a href="https://aladhan.com" target="_blank" rel="noopener">Aladhan</a> — طريقة الحساب: الهيئة المصرية العامة للمساحة (method 5). المواقيت بتتحسب لكل مدينة بالإحداثيات.</p></section>';
     html += '<section class="bx-panel"><h3>نص المصحف</h3><p>رسم عثماني من <a href="https://alquran.cloud" target="_blank" rel="noopener">Al Quran Cloud</a> (quran-uthmani).</p></section>';
     html += '<section class="bx-panel"><h3>التلاوات</h3><p>ملفات صوتية كاملة لكل سورة من <a href="https://mp3quran.net" target="_blank" rel="noopener">mp3quran.net</a>، بعدد ' + DATA.reciters.length + ' قارئ. تختار القارئ من صفحة السورة أو من شريط التشغيل، وحجم الملف بيتقرأ من الملف نفسه.</p></section>';
-    html += '<section class="bx-panel"><h3>التفسير</h3><p>من <a href="https://quran.com" target="_blank" rel="noopener">Quran.com API</a> — ' +
-      DATA.tafsirs.map(function (t) { return esc(t.name); }).join('، ') + '.</p></section>';
+    html += '<section class="bx-panel"><h3>التفسير</h3><p>' +
+      TAFSIRS.map(function (t) { return esc(t.name); }).join('، ') +
+      '. المصادر: <a href="https://quran.com" target="_blank" rel="noopener">Quran.com API</a>، وتفسير الجلالين من <a href="https://alquran.cloud" target="_blank" rel="noopener">Al Quran Cloud</a>.</p></section>';
+    html += '<section class="bx-panel"><h3>صوت الكلمات</h3><p>لكل كلمة ملف صوتي لوحدها من <a href="https://quran.com" target="_blank" rel="noopener">Quran.com</a> (audio.qurancdn.com)، بنفس ترقيم كلمات الآية في المصحف.</p></section>';
     html += '<section class="bx-panel"><h3>الأذكار</h3><p>من «حصن المسلم» عبر <a href="https://www.hisnmuslim.com" target="_blank" rel="noopener">hisnmuslim.com</a>. النص بس، من غير صوت (ملفاتهم بتتقدّم على http ومش بتنفع على موقع https).</p></section>';
     html += '<section class="bx-panel"><h3>الأدعية</h3><p>آيات قرآنية بنص المصحف من Al Quran Cloud، مختارة ومجمّعة حسب الموضوع.</p></section>';
     html += '<section class="bx-panel"><h3>الإذاعة</h3><p>إذاعة القرآن الكريم من القاهرة عبر <a href="https://www.radiojar.com" target="_blank" rel="noopener">RadioJar</a>، وإذاعتا الترتيل والتفسير من <a href="https://qurango.net" target="_blank" rel="noopener">Qurango</a>.</p></section>';
@@ -1253,7 +1608,8 @@
     nextInfo = null;
     if (!parts.length) return home();
     switch (parts[0]) {
-      case 'quran': return parts[1] ? surahView(parseInt(parts[1], 10)) : quranList();
+      case 'quran': return parts[1] ? surahView(parseInt(parts[1], 10), parts[2] ? parseInt(parts[2], 10) : 0) : quranList();
+      case 'saved': return savedView();
       case 'radio': return radioView();
       case 'adhkar': return parts[1] ? adhkarCategory(parts[1]) : adhkarList();
       case 'duas': return duasView(parts[1] !== undefined ? parseInt(parts[1], 10) : undefined);
