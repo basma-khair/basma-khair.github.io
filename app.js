@@ -260,12 +260,43 @@
     });
   }
 
+  /* ---------- توقيت القاهرة ---------- */
+  /* المواقيت اللي بنعرضها مواقيت القاهرة/المدينة المختارة، فأي حساب للتاريخ أو للعدّ التنازلي
+     لازم يكون بتوقيت القاهرة — مش بساعة الجهاز — عشان يبقى صح على أي جهاز مضبوط على توقيت تاني. */
+  var CAIRO_TZ = 'Africa/Cairo';
+  function tzParts(ms, tz) {
+    var dtf = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit'
+    });
+    var o = {}, parts = dtf.formatToParts(new Date(ms));
+    for (var i = 0; i < parts.length; i++) { if (parts[i].type !== 'literal') o[parts[i].type] = parts[i].value; }
+    var hh = parseInt(o.hour, 10); if (hh === 24) hh = 0;
+    return { y: parseInt(o.year, 10), m: parseInt(o.month, 10), d: parseInt(o.day, 10), hh: hh, mm: parseInt(o.minute, 10), ss: parseInt(o.second, 10) };
+  }
+  /* فرق التوقيت (بالملي ثانية) بين توقيت المنطقة والـUTC في اللحظة دي */
+  function tzOffset(ms, tz) {
+    var p = tzParts(ms, tz);
+    return Date.UTC(p.y, p.m - 1, p.d, p.hh, p.mm, p.ss) - Math.floor(ms / 1000) * 1000;
+  }
+  /* اللحظة الحقيقية (UTC ms) لساعة حيطة معينة في منطقة معينة — بتراعي التوقيت الصيفي */
+  function tzInstant(y, m, d, hh, mi, tz) {
+    var guess = Date.UTC(y, m - 1, d, hh, mi, 0), off = tzOffset(guess, tz), t = guess - off, off2 = tzOffset(t, tz);
+    if (off2 !== off) t = guess - off2;
+    return t;
+  }
+  function cairoNow(ms) { return tzParts(ms === undefined || ms === null ? Date.now() : ms, CAIRO_TZ); }
+  /* رقم اليوم التقويمي بتوقيت القاهرة — بيخلي فرق الأيام بين تاريخين مايتأثرش بالساعة ولا بالتوقيت الصيفي */
+  function cairoDayNum(ms) { var p = cairoNow(ms); return Date.UTC(p.y, p.m - 1, p.d); }
+  /* تاريخ النهارده بتوقيت القاهرة، كـDate محلي للعرض بس */
+  function cairoToday() { var p = cairoNow(); return new Date(p.y, p.m - 1, p.d, 12, 0, 0); }
+
   /* ---------- prayer times ---------- */
-  function dkey(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function dkey(d) { var p = cairoNow(d.getTime()); return p.y + '-' + pad(p.m) + '-' + pad(p.d); }
   function getTimings(d) {
-    var c = currentCity(), key = 'noor-pt|' + c.lat + ',' + c.lng + '|' + dkey(d), hit = store(key);
+    var c = currentCity(), cp = cairoNow(d.getTime()), key = 'noor-pt|' + c.lat + ',' + c.lng + '|' + dkey(d), hit = store(key);
     if (hit) return Promise.resolve(hit);
-    var ds = pad(d.getDate()) + '-' + pad(d.getMonth() + 1) + '-' + d.getFullYear();
+    var ds = pad(cp.d) + '-' + pad(cp.m) + '-' + cp.y;
     var url = 'https://api.aladhan.com/v1/timings/' + ds + '?latitude=' + c.lat + '&longitude=' + c.lng + '&method=5';
     return api(url).then(function (j) {
       var dd = j.data;
@@ -276,11 +307,12 @@
       return out;
     });
   }
-  function timeToday(hhmm, dayOffset) {
-    var p = hhmm.split(':'), d = new Date();
-    d.setDate(d.getDate() + (dayOffset || 0));
-    d.setHours(parseInt(p[0], 10), parseInt(p[1], 10), 0, 0);
-    return d;
+  /* لحظة الصلاة الحقيقية: ساعة الحيطة دي بتوقيت القاهرة في اليوم المطلوب */
+  function timeToday(hhmm, dayOffset, nowMs) {
+    var p = hhmm.split(':'), c = cairoNow(nowMs), base = new Date(Date.UTC(c.y, c.m - 1, c.d));
+    base.setUTCDate(base.getUTCDate() + (dayOffset || 0));
+    return new Date(tzInstant(base.getUTCFullYear(), base.getUTCMonth() + 1, base.getUTCDate(),
+      parseInt(p[0], 10), parseInt(p[1], 10), CAIRO_TZ));
   }
 
   var tickTimer = null, nextInfo = null;
@@ -321,7 +353,7 @@
     html += '<div class="bx-strip" id="bxStrip">' + PRAYERS.map(function (p) {
       return '<div data-p="' + p.k + '"><b>--:--</b><span>' + p.ar + '</span></div>';
     }).join('') + '</div>';
-    html += '<p class="bx-dateline" id="bxDate">' + gregDate(new Date()) + '</p>';
+    html += '<p class="bx-dateline" id="bxDate">' + gregDate(cairoToday()) + '</p>';
     html += dailyCard();
     html += rmCard();
     html += '<div class="bx-secttl"><h2>الوصول السريع</h2></div>';
@@ -367,7 +399,7 @@
         if (cell) cell.querySelector('b').textContent = to12(today.timings[p.k]);
       });
       var dateEl = document.getElementById('bxDate');
-      if (dateEl) dateEl.innerHTML = '<b>' + gregDate(new Date()) + '</b> · ' + esc(today.hijri);
+      if (dateEl) dateEl.innerHTML = '<b>' + gregDate(cairoToday()) + '</b> · ' + esc(today.hijri);
       var now = Date.now(), next = null;
       PRAYERS.forEach(function (p) {
         if (p.k === 'Sunrise') return;
@@ -435,7 +467,7 @@
     getTimings(new Date()).then(function (t) {
       var body = document.getElementById('timesBody');
       if (!body) return;
-      body.innerHTML = '<p class="bx-dateline" style="margin:0 0 10px"><b>' + gregDate(new Date()) + '</b> · ' + esc(t.hijri) + '</p>' +
+      body.innerHTML = '<p class="bx-dateline" style="margin:0 0 10px"><b>' + gregDate(cairoToday()) + '</b> · ' + esc(t.hijri) + '</p>' +
         '<div class="bx-list">' + PRAYERS.map(function (p) {
           return '<div class="bx-row"><span class="bx-row-num">' + ico(p.k === 'Sunrise' ? 'clock' : 'moon') + '</span>' +
             '<span class="bx-row-main"><b>' + p.ar + '</b></span>' +
@@ -2038,13 +2070,13 @@
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.ready.then(function () {
       if (!navigator.onLine) return;
-      fetch('quran-offline.js?v=31', { cache: 'reload' }).catch(function () {});
+      fetch('quran-offline.js?v=32', { cache: 'reload' }).catch(function () {});
     });
   }
   setTimeout(function () {
     if (!navigator.onLine || window.QURAN_TAJWEED) return;
     var t = document.createElement('script');
-    t.src = 'quran-tajweed-offline.js?v=31';
+    t.src = 'quran-tajweed-offline.js?v=32';
     t.async = true;
     document.head.appendChild(t);
   }, 5000);
@@ -2071,13 +2103,13 @@
 
   /* ---------- رمضان ---------- */
   function rmData() { return (typeof DATA !== 'undefined' && DATA.ramadan) ? DATA.ramadan : null; }
-  /* فرق أيام تقويمية: بناخد سنة/شهر/يوم التاريخ المحلي ونحوّلها UTC، فالفرق مايتأثرش بالساعة ولا بالتوقيت الصيفي */
-  function rmDayNum(d) { return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); }
-  function rmDiff(iso) {
+  /* فرق أيام تقويمية بتوقيت القاهرة: بنحوّل تاريخ النهارده (سنة/شهر/يوم في القاهرة) لـUTC،
+     فالفرق مايتأثرش بساعة الجهاز ولا بالتوقيت الصيفي */
+  function rmDiff(iso, nowMs) {
     var p = String(iso).split('-');
-    return Math.round((Date.UTC(+p[0], +p[1] - 1, +p[2]) - rmDayNum(new Date())) / 86400000);
+    return Math.round((Date.UTC(+p[0], +p[1] - 1, +p[2]) - cairoDayNum(nowMs)) / 86400000);
   }
-  function rmDayIdx() { return Math.floor(rmDayNum(new Date()) / 86400000); }
+  function rmDayIdx(nowMs) { return Math.floor(cairoDayNum(nowMs) / 86400000); }
   function rmFmt(iso) {
     try {
       return new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
