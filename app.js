@@ -1988,7 +1988,7 @@
     var r = rmData(); if (!r) return null;
     var d = rmDiff(r.start);
     if (d > 0) return { phase: 'before', days: d };
-    if (d > -r.days) return { phase: 'during', day: 1 + d, left: r.days + d };
+    if (d > -r.days) return { phase: 'during', day: 1 - d, left: r.days + d };
     return { phase: 'after', days: rmDiff(r.nextStart) };
   }
   function rmParts() {
@@ -2000,8 +2000,10 @@
       return { sig: 'b' + st.days, num: arNum(st.days), unit: st.days === 1 ? 'يوم باقي' : 'يوم باقي', when: when };
     }
     if (st.phase === 'during') {
+      var left = st.left - 1;
       return { sig: 'd' + st.day, num: arNum(st.day), unit: 'يوم من رمضان',
-        when: 'باقي ' + arNum(st.left) + ' يوم على العيد (تقديرًا)' };
+        when: left > 0 ? 'باقي ' + arNum(left) + ' يوم على العيد (تقديرًا)'
+          : 'العيد بكرة أو اللي بعده حسب رؤية الهلال' };
     }
     return { sig: 'a' + st.days, num: arNum(st.days), unit: 'يوم على رمضان ' + arNum(r.nextYear),
       when: 'يبدأ ' + rmFmt(r.nextStart) };
@@ -2009,40 +2011,31 @@
   function rmCard() {
     var r = rmData(), p = rmParts();
     if (!r || !p) return '';
-    var i = rmDayIdx();
-    var h = r.hadiths[i % r.hadiths.length];
-    var q = r.duas[(i * 3 + 1) % r.duas.length];
-    return '<section class="rm-card" id="rmCard">' +
-      '<div class="rm-top"><div>' +
+    return '<a class="rm-card rm-compact" id="rmCard" data-sig="' + p.sig + '" href="#/ramadan" ' +
+      'aria-label="رمضان ' + arNum(r.hijriYear) + ' — افتح صفحة رمضان">' +
+      '<span class="rm-txt">' +
       '<span class="rm-kicker">رمضان ' + arNum(r.hijriYear) + '</span>' +
-      '<div class="rm-num" id="rmNum" data-sig="' + p.sig + '"><b id="rmDays">' + p.num + '</b>' +
-      '<span id="rmUnit">' + esc(p.unit) + '</span></div></div>' +
-      '<span class="rm-moon" aria-hidden="true">' + ico('moon') + '</span></div>' +
-      '<p class="rm-when" id="rmWhen">' + esc(p.when) + '</p>' +
-      '<p class="rm-cal">التقويم: ' + esc(r.cal.name) + ' عبر Aladhan (' + esc(r.cal.method) + ') — حسابي، وبداية الشهر الفعلية برؤية الهلال.</p>' +
-      '<div class="rm-block"><h4>حديث اليوم <i class="rm-theme">' + esc(h.theme) + '</i></h4>' +
-      '<p class="rm-t rm-clamp">' + esc(h.t) + '</p>' +
-      '<p class="rm-src">' + esc(h.r) + ' · ' + esc(h.g) + ' · hadeethenc.com</p></div>' +
-      '<div class="rm-block"><h4>دعاء اليوم</h4>' +
-      '<p class="rm-t rm-q rm-clamp">' + esc(q.t) + '</p>' +
-      '<p class="rm-src">' + (q.kind === 'quran'
-        ? 'سورة ' + esc(q.surah) + ' · آية ' + arNum(q.a) + ' — Al Quran Cloud'
-        : esc(q.src)) + '</p></div>' +
-      '<a class="rm-more" href="#/ramadan">كل محتوى رمضان ومصادره ›</a></section>';
+      '<span class="rm-line"><b class="rm-big">' + p.num + '</b><span class="rm-unit">' + esc(p.unit) + '</span></span>' +
+      '<span class="rm-when" id="rmWhen">' + esc(p.when) + '</span>' +
+      '<span class="rm-cal">التقويم: ' + esc(r.cal.name) + ' عبر Aladhan (' + esc(r.cal.method) + ') — حسابي، وبداية الشهر الفعلية برؤية الهلال.</span>' +
+      '</span>' +
+      '<span class="rm-moon" aria-hidden="true">' + ico('moon') + '</span>' +
+      '<span class="rm-go" aria-hidden="true">' + ico('chev') + '</span></a>';
   }
   var rmClock = null;
+  function rmRefresh() {
+    var el = document.getElementById('rmCard');
+    if (!el) return;
+    var p = rmParts();
+    if (!p || el.getAttribute('data-sig') === p.sig) return;
+    var box = document.createElement('div');
+    box.innerHTML = rmCard();
+    var fresh = box.firstChild;
+    if (fresh) el.parentNode.replaceChild(fresh, el);
+  }
   function rmStartClock() {
     if (rmClock) return;
-    rmClock = setInterval(function () {
-      var el = document.getElementById('rmNum');
-      if (!el) return;
-      var p = rmParts();
-      if (!p || el.getAttribute('data-sig') === p.sig) return;
-      el.setAttribute('data-sig', p.sig);
-      el.innerHTML = '<b id="rmDays">' + p.num + '</b><span id="rmUnit">' + esc(p.unit) + '</span>';
-      var w = document.getElementById('rmWhen');
-      if (w) w.textContent = p.when;
-    }, 30000);
+    rmClock = setInterval(rmRefresh, 30000);
   }
   function ramadanView() {
     var r = rmData();
