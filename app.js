@@ -315,6 +315,7 @@
       return '<div data-p="' + p.k + '"><b>--:--</b><span>' + p.ar + '</span></div>';
     }).join('') + '</div>';
     html += '<p class="bx-dateline" id="bxDate">' + gregDate(new Date()) + '</p>';
+    html += dailyCard();
     html += '<div class="bx-secttl"><h2>الوصول السريع</h2></div>';
     html += '<nav class="bx-grid">' + [
       { href: '#/quran', icon: 'quran', title: 'القرآن', sub: 'قراءة وسماع' },
@@ -329,6 +330,7 @@
       { href: '#/tajweed', icon: 'scroll', title: 'التجويد', sub: 'أحكام بأمثلة' },
       { href: '#/explore', icon: 'pin', title: 'استكشف', sub: 'آيات وأقسام' },
       { href: '#/games', icon: 'beads', title: 'اختبر حفظك', sub: 'أسئلة من المصحف' },
+      { href: '#/adhan', icon: 'radio', title: 'الأذان', sub: 'صوت الأذان' },
       { href: '#/khatma', icon: 'book', title: 'الختمة', sub: khSub() },
       { href: '#/sources', icon: 'info', title: 'المصادر', sub: 'مصدر كل محتوى' },
       { href: '#/install', icon: 'down', title: 'تثبيت التطبيق', sub: 'على الشاشة' }
@@ -1963,24 +1965,73 @@
     draw();
   }
 
+
+  /* ---------- صوت الأذان ---------- */
+  var ADHAN = {
+    url: 'https://upload.wikimedia.org/wikipedia/commons/transcoded/8/86/Azan.ogg/Azan.ogg.mp3',
+    page: 'https://commons.wikimedia.org/wiki/File:Azan.ogg',
+    author: 'Andrewler',
+    license: 'CC BY-SA 4.0',
+    licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/'
+  };
+  function adhanView() {
+    var html = viewBar('صوت الأذان', 'تسجيل أذان كامل');
+    html += '<div class="ad-card">' +
+      '<button class="ad-play" type="button" id="adPlay" aria-label="تشغيل الأذان">' + ico('play') + '</button>' +
+      '<p class="ad-hint" id="adHint">اضغط تشغيل عشان تسمع الأذان</p>' +
+      '<audio id="adAudio" preload="none" src="' + ADHAN.url + '"></audio>' +
+      '</div>';
+    html += '<p class="bx-note">الأذان مسجّل، مش مربوط بمواقيت الصلاة في التطبيق، ومحتاج نت عشان يشتغل.</p>';
+    html += '<section class="bx-panel"><h3>المصدر والرخصة</h3><p>' +
+      'التسجيل من ويكيميديا كومنز: <a href="' + ADHAN.page + '" target="_blank" rel="noopener">File:Azan.ogg</a>، ' +
+      'صاحبه ' + esc(ADHAN.author) + '، ورخصته <a href="' + ADHAN.licenseUrl + '" target="_blank" rel="noopener">' + ADHAN.license + '</a>. ' +
+      'التسجيل بصوت صاحبه نفسه (عمل خاص)، ومنشور تحت نفس الرخصة، وبيتقدم من غير تعديل.</p></section>';
+    app.innerHTML = html;
+    var au = document.getElementById('adAudio');
+    var btn = document.getElementById('adPlay');
+    var hint = document.getElementById('adHint');
+    if (btn && au) btn.addEventListener('click', function () {
+      if (au.paused) {
+        au.play().then(function () {
+          btn.innerHTML = ico('pause');
+          btn.classList.add('is-on');
+          hint.textContent = 'الأذان شغال — اضغط عشان توقف';
+        }).catch(function () { hint.textContent = 'الملف مش راضي يفتح — اتأكد من النت وجرّب تاني'; });
+      } else {
+        au.pause();
+        btn.innerHTML = ico('play');
+        btn.classList.remove('is-on');
+        hint.textContent = 'وقفت — اضغط تشغيل تاني';
+      }
+    });
+    if (au) au.addEventListener('ended', function () {
+      if (btn) { btn.innerHTML = ico('play'); btn.classList.remove('is-on'); }
+      if (hint) hint.textContent = 'خلص الأذان';
+    });
+  }
+
+  /* ---------- معلومة اليوم ---------- */
+  function dailyItem() {
+    var arr = DATA.daily || [];
+    if (!arr.length) return null;
+    var days = Math.floor(Date.now() / 86400000);
+    return arr[days % arr.length];
+  }
+  function dailyCard() {
+    var it = dailyItem();
+    if (!it) return '';
+    return '<a class="dl-card" href="#/hadith/h/' + esc(it.id) + '">' +
+      '<span class="dl-lbl">معلومة اليوم</span>' +
+      '<b class="dl-t">' + esc(it.t) + '</b>' +
+      '<span class="dl-m">' + esc(it.g) + ' · ' + esc(it.a) + '</span>' +
+      '<span class="dl-r">' + esc(it.r) + '</span>' +
+      '<span class="dl-go">اقرأ الحديث كامل ' + ico('chev') + '</span></a>';
+  }
+
   /* ---------- sources ---------- */
   function sourcesView() {
     var html = viewBar('المصادر', 'مصدر كل محتوى');
     html += '<p class="bx-explainer">كل حاجة في التطبيق جاية من مصدر منشور، ومكتوب هنا. مفيش نص مكتوب من عندنا.</p>';
-    html += '<section class="bx-panel"><h3>مواقيت الصلاة</h3><p>من <a href="https://aladhan.com" target="_blank" rel="noopener">Aladhan</a> — طريقة الحساب: الهيئة المصرية العامة للمساحة (method 5). المواقيت بتتحسب لكل مدينة بالإحداثيات.</p></section>';
-    html += '<section class="bx-panel"><h3>نص المصحف</h3><p>رسم عثماني من <a href="https://alquran.cloud" target="_blank" rel="noopener">Al Quran Cloud</a> (quran-uthmani).</p></section>';
-    html += '<section class="bx-panel"><h3>التلاوات</h3><p>ملفات صوتية كاملة لكل سورة من <a href="https://mp3quran.net" target="_blank" rel="noopener">mp3quran.net</a>، بعدد ' + DATA.reciters.length + ' قارئ. تختار القارئ من صفحة السورة أو من شريط التشغيل، وحجم الملف بيتقرأ من الملف نفسه.</p></section>';
-    html += '<section class="bx-panel"><h3>التفسير</h3><p>' +
-      TAFSIRS.map(function (t) { return esc(t.name); }).join('، ') +
-      '. المصادر: <a href="https://quran.com" target="_blank" rel="noopener">Quran.com API</a>، وتفسير الجلالين من <a href="https://alquran.cloud" target="_blank" rel="noopener">Al Quran Cloud</a>.</p></section>';
-    html += '<section class="bx-panel"><h3>صوت الكلمات</h3><p>لكل كلمة ملف صوتي لوحدها من <a href="https://quran.com" target="_blank" rel="noopener">Quran.com</a> (audio.qurancdn.com)، بنفس ترقيم كلمات الآية في المصحف.</p></section>';
-    html += '<section class="bx-panel"><h3>الأذكار</h3><p>من «حصن المسلم» عبر <a href="https://www.hisnmuslim.com" target="_blank" rel="noopener">hisnmuslim.com</a>. النص بس، من غير صوت (ملفاتهم بتتقدّم على http ومش بتنفع على موقع https).</p></section>';
-    html += '<section class="bx-panel"><h3>الأدعية</h3><p>آيات قرآنية بنص المصحف من Al Quran Cloud، مختارة ومجمّعة حسب الموضوع.</p></section>';
-    html += '<section class="bx-panel"><h3>متن التجويد</h3><p>«المقدمة الجزرية» لابن الجزري، والنص من <a href="https://ar.wikisource.org/wiki/الجزرية" target="_blank" rel="noopener">ويكي مصدر</a>، مع شرح مبسّط من عندنا تحت كل بيت.</p></section>';
-    html += '<section class="bx-panel"><h3>التجويد</h3><p>نص المصحف المجوّد وألوان الأحكام من طبعة <span dir="ltr">quran-tajweed</span> على <a href="https://alquran.cloud" target="_blank" rel="noopener">Al Quran Cloud</a>، والأمثلة آيات حقيقية منها.</p></section>';
-    html += '<section class="bx-panel"><h3>الأحاديث</h3><p>من <a href="https://hadeethenc.com" target="_blank" rel="noopener">موسوعة الحديث (hadeethenc.com)</a> — نص الحديث والحكم عليه والمصدر والشرح والمراجع كلها من عندهم زي ما هي.</p></section>';
-    html += '<section class="bx-panel"><h3>الإذاعة</h3><p>إذاعة القرآن الكريم من القاهرة عبر <a href="https://www.radiojar.com" target="_blank" rel="noopener">RadioJar</a>، وإذاعتا الترتيل والتفسير من <a href="https://qurango.net" target="_blank" rel="noopener">Qurango</a>.</p></section>';
-    html += '<section class="bx-panel"><h3>اللي مش موجود في النسخة دي</h3><p>صوت الأذان، وقسم «معلومة جديدة» اليومي — مالهمش مصدر متحقَّق أضيفه من غير تخمين.</p></section>';
     app.innerHTML = html;
   }
 
@@ -2128,6 +2179,7 @@
       case 'tajweed': return parts[1] === 'r' ? tajweedRule(parts[2])
         : (parts[1] === 'm' ? matnLesson(parts[2]) : tajweedView());
       case 'explore': return exploreView();
+      case 'adhan': return adhanView();
       case 'games': return parts[1] === 'play' ? gamePlay(parts[2]) : gamesView();
       case 'hadith': return parts[1] === 'c' ? hadithList(parts[2]) : (parts[1] === 'h' ? hadithOne(parts[2]) : hadithHome());
       case 'radio': return radioView();
