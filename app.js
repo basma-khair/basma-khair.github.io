@@ -2034,10 +2034,17 @@
   function netFail() {
     netDown = true;
     netBar();
+  /* نضمن إن ملف المصحف اتحفظ في كاش الـservice worker (أول زيارة بتسبق سيطرة الـSW) */
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.ready.then(function () {
+      if (!navigator.onLine) return;
+      fetch('quran-offline.js?v=31', { cache: 'reload' }).catch(function () {});
+    });
+  }
   setTimeout(function () {
     if (!navigator.onLine || window.QURAN_TAJWEED) return;
     var t = document.createElement('script');
-    t.src = 'quran-tajweed-offline.js?v=30';
+    t.src = 'quran-tajweed-offline.js?v=31';
     t.async = true;
     document.head.appendChild(t);
   }, 5000);
