@@ -186,7 +186,7 @@
         if (!r.ok) throw new Error('http ' + r.status);
         return r.json();
       }).then(function (j) { clearTimeout(t); resolve(j); })
-        .catch(function (e) { clearTimeout(t); reject(e); });
+        .catch(function (e) { clearTimeout(t); netFail(); reject(e); });
     });
   }
   function loading(msg) { return '<div class="bx-loading"><span class="bx-spin"></span>' + esc(msg || 'بيجيب البيانات…') + '</div>'; }
@@ -425,6 +425,7 @@
       '<p class="bx-note warn" id="geoNote" hidden style="margin-top:10px"></p>' +
       '</div>';
     html += '<div id="timesBody">' + loading('بيجيب المواقيت…') + '</div>';
+    html += offlineNote('المواقيت بتيجي من Aladhan — لو مش محفوظة على جهازك من قبل، محتاجة نت مرة واحدة.');
     html += '<div class="bx-secttl" style="margin-top:20px"><h2>المدن والمحافظات</h2></div>';
     html += '<div class="bx-field"><input class="bx-input" id="citySearch" placeholder="اكتب اسم المدينة أو المحافظة…" autocomplete="off"></div>';
     html += '<div id="cityList"></div>';
@@ -559,7 +560,7 @@
     html += '<button class="qn-listen" type="button" id="qListen">' + ico('play') + '<span>استمع للسورة</span></button>';
 
     html += '<div class="qn-dl">' +
-      '<div class="qn-dl-text">الاستماع بدون نت بصوت <b id="qRecName">' + esc(r.n) + '</b>: حجمها <b id="qSize">…</b> ميجابايت — نزّلها على جهازك</div>' +
+      '<div class="qn-dl-text">الاستماع بدون نت بصوت <b id="qRecName">' + esc(r.n) + '</b>: حجمها <b id="qSize">…</b> ميجابايت — نزّلها على جهازك، والملف المنزّل بيشتغل من غير نت في مشغّل الملفات</div>' +
       '<a class="qn-dl-btn" id="qDl" href="' + surahAudioUrl(n, r) + '" download="' + esc(s.name) + ' - ' + esc(r.n) + '.mp3" target="_blank" rel="noopener">تنزيل</a>' +
       '</div>';
     html += '<button class="qn-rec-pick" type="button" id="qRecPick">تغيير القارئ — ' + esc(r.n) + ' <span>(' + DATA.reciters.length + ' قارئ)</span></button>';
@@ -829,6 +830,7 @@
     var playing = qPlaying && qPlaying.type === 'live' && qPlaying.id === st.id && qAudio && !qAudio.paused;
     var html = '<a class="rd-crumb" href="#/">الرئيسية ' + ico('chev') + '</a>';
     html += '<div class="rd-head"><h1>إذاعة القرآن الكريم</h1><p>' + esc(st.city) + '</p></div>';
+    html += offlineNote('البث المباشر محتاج نت — بيتشغّل من غير نت لما النت يرجع.');
     html += '<div class="rd-card">' +
       '<span class="rd-live"><i></i> بث مباشر</span>' +
       '<h3>' + esc(st.name) + '</h3>' +
@@ -1973,6 +1975,33 @@
   }
 
 
+  /* ---------- حالة الاتصال ---------- */
+  var netDown = false, netDownTimer = null;
+  function isDown() { return !navigator.onLine || netDown; }
+  function netFail() {
+    netDown = true;
+    netBar();
+    if (netDownTimer) clearTimeout(netDownTimer);
+    netDownTimer = setTimeout(function () { netDown = false; netBar(); }, 60000);
+  }
+  function netBar() {
+    var b = document.getElementById('netBar');
+    if (!b) {
+      b = document.createElement('div');
+      b.id = 'netBar';
+      b.className = 'bx-netbar';
+      b.setAttribute('role', 'status');
+      document.body.appendChild(b);
+    }
+    b.hidden = !isDown();
+    b.innerHTML = '<span>مفيش نت — التطبيق شغال من النسخة المحفوظة على جهازك. الراديو والتلاوات اللي مش منزّلة ومواقيت اليوم الجديدة محتاجة نت.</span>';
+    return b;
+  }
+  function offlineNote(msg) {
+    if (!isDown()) return '';
+    return '<p class="bx-note warn">' + esc(msg || 'محتاج نت — انت أوفلاين دلوقتي.') + '</p>';
+  }
+
   /* ---------- رمضان ---------- */
   function rmData() { return (typeof DATA !== 'undefined' && DATA.ramadan) ? DATA.ramadan : null; }
   /* فرق أيام تقويمية: بناخد سنة/شهر/يوم التاريخ المحلي ونحوّلها UTC، فالفرق مايتأثرش بالساعة ولا بالتوقيت الصيفي */
@@ -2310,7 +2339,10 @@
   applyTheme(qTheme && THEMES.some(function (t) { return t.id === qTheme; }) ? qTheme : currentTheme());
   route();
   rmStartClock();
+  netBar();
+  window.addEventListener('online', netBar);
+  window.addEventListener('offline', netBar);
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
-    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () {}); });
   }
 })();
