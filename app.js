@@ -191,6 +191,13 @@
   }
   function loading(msg) { return '<div class="bx-loading"><span class="bx-spin"></span>' + esc(msg || 'بيجيب البيانات…') + '</div>'; }
   function fail(msg) { return '<div class="bx-empty"><b>مش قادر أجيب البيانات</b>' + esc(msg || 'اتأكد من الاتصال وجرّب تاني.') + '</div>'; }
+  function notFound() {
+    app.innerHTML = viewBar('الصفحة مش موجودة', 'الرابط ده مبقاش في التطبيق') +
+      '<div class="bx-empty"><b>مفيش صفحة بالرابط ده</b>' +
+      '<span>ارجع للرئيسية واختار من الكروت.</span>' +
+      '<a class="bx-btn" href="#/" style="margin-top:14px">الرئيسية</a></div>';
+  }
+
   function gregDate(d) {
     try { return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(d); }
     catch (e) { return d.toDateString(); }
@@ -330,7 +337,6 @@
       { href: '#/tajweed', icon: 'scroll', title: 'التجويد', sub: 'أحكام بأمثلة' },
       { href: '#/explore', icon: 'pin', title: 'استكشف', sub: 'آيات وأقسام' },
       { href: '#/games', icon: 'beads', title: 'اختبر حفظك', sub: 'أسئلة من المصحف' },
-      { href: '#/adhan', icon: 'radio', title: 'الأذان', sub: 'صوت الأذان' },
       { href: '#/khatma', icon: 'book', title: 'الختمة', sub: khSub() },
       { href: '#/sources', icon: 'info', title: 'المصادر', sub: 'مصدر كل محتوى' },
       { href: '#/install', icon: 'down', title: 'تثبيت التطبيق', sub: 'على الشاشة' }
@@ -1966,50 +1972,6 @@
   }
 
 
-  /* ---------- صوت الأذان ---------- */
-  var ADHAN = {
-    url: 'https://upload.wikimedia.org/wikipedia/commons/transcoded/8/86/Azan.ogg/Azan.ogg.mp3',
-    page: 'https://commons.wikimedia.org/wiki/File:Azan.ogg',
-    author: 'Andrewler',
-    license: 'CC BY-SA 4.0',
-    licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/'
-  };
-  function adhanView() {
-    var html = viewBar('صوت الأذان', 'تسجيل أذان كامل');
-    html += '<div class="ad-card">' +
-      '<button class="ad-play" type="button" id="adPlay" aria-label="تشغيل الأذان">' + ico('play') + '</button>' +
-      '<p class="ad-hint" id="adHint">اضغط تشغيل عشان تسمع الأذان</p>' +
-      '<audio id="adAudio" preload="none" src="' + ADHAN.url + '"></audio>' +
-      '</div>';
-    html += '<p class="bx-note">الأذان مسجّل، مش مربوط بمواقيت الصلاة في التطبيق، ومحتاج نت عشان يشتغل.</p>';
-    html += '<section class="bx-panel"><h3>المصدر والرخصة</h3><p>' +
-      'التسجيل من ويكيميديا كومنز: <a href="' + ADHAN.page + '" target="_blank" rel="noopener">File:Azan.ogg</a>، ' +
-      'صاحبه ' + esc(ADHAN.author) + '، ورخصته <a href="' + ADHAN.licenseUrl + '" target="_blank" rel="noopener">' + ADHAN.license + '</a>. ' +
-      'التسجيل بصوت صاحبه نفسه (عمل خاص)، ومنشور تحت نفس الرخصة، وبيتقدم من غير تعديل.</p></section>';
-    app.innerHTML = html;
-    var au = document.getElementById('adAudio');
-    var btn = document.getElementById('adPlay');
-    var hint = document.getElementById('adHint');
-    if (btn && au) btn.addEventListener('click', function () {
-      if (au.paused) {
-        au.play().then(function () {
-          btn.innerHTML = ico('pause');
-          btn.classList.add('is-on');
-          hint.textContent = 'الأذان شغال — اضغط عشان توقف';
-        }).catch(function () { hint.textContent = 'الملف مش راضي يفتح — اتأكد من النت وجرّب تاني'; });
-      } else {
-        au.pause();
-        btn.innerHTML = ico('play');
-        btn.classList.remove('is-on');
-        hint.textContent = 'وقفت — اضغط تشغيل تاني';
-      }
-    });
-    if (au) au.addEventListener('ended', function () {
-      if (btn) { btn.innerHTML = ico('play'); btn.classList.remove('is-on'); }
-      if (hint) hint.textContent = 'خلص الأذان';
-    });
-  }
-
   /* ---------- معلومة اليوم ---------- */
   function dailyItem() {
     var arr = DATA.daily || [];
@@ -2044,7 +2006,6 @@
     html += '<section class="bx-panel"><h3>الأدعية</h3><p>آيات قرآنية بنص المصحف من Al Quran Cloud، مختارة حسب الموضوع.</p></section>';
     html += '<section class="bx-panel"><h3>مواقيت الصلاة</h3><p>من <a href="https://aladhan.com" target="_blank" rel="noopener">Aladhan</a> — طريقة الحساب: الهيئة المصرية العامة للمساحة (method 5)، لكل مدينة بإحداثياتها.</p></section>';
     html += '<section class="bx-panel"><h3>الإذاعة</h3><p>إذاعة القرآن الكريم من القاهرة عبر <a href="https://www.radiojar.com" target="_blank" rel="noopener">RadioJar</a>، وإذاعتا الترتيل والتفسير من <a href="https://qurango.net" target="_blank" rel="noopener">Qurango</a>.</p></section>';
-    html += '<section class="bx-panel"><h3>صوت الأذان</h3><p>تسجيل «Azan» من <a href="https://commons.wikimedia.org/wiki/File:Azan.ogg" target="_blank" rel="noopener">ويكيميديا كومنز</a>، صاحبه Andrewler، برخصة CC BY-SA 4.0.</p></section>';
     html += '<section class="bx-panel"><h3>الألعاب</h3><p>أسئلة «اختبر حفظك» بتتولّد من نص المصحف نفسه، والإجابة الصح هي نص الآية اللي بعدها.</p></section>';
     app.innerHTML = html;
   }
@@ -2193,7 +2154,6 @@
       case 'tajweed': return parts[1] === 'r' ? tajweedRule(parts[2])
         : (parts[1] === 'm' ? matnLesson(parts[2]) : tajweedView());
       case 'explore': return exploreView();
-      case 'adhan': return adhanView();
       case 'games': return parts[1] === 'play' ? gamePlay(parts[2]) : gamesView();
       case 'hadith': return parts[1] === 'c' ? hadithList(parts[2]) : (parts[1] === 'h' ? hadithOne(parts[2]) : hadithHome());
       case 'radio': return radioView();
