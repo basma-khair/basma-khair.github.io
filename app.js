@@ -1975,9 +1975,13 @@
 
   /* ---------- رمضان ---------- */
   function rmData() { return (typeof DATA !== 'undefined' && DATA.ramadan) ? DATA.ramadan : null; }
-  function rmMid(d) { var x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); }
-  function rmDiff(iso) { return Math.round((rmMid(new Date(iso + 'T00:00:00')) - rmMid(new Date())) / 86400000); }
-  function rmDayIdx() { return Math.floor(rmMid(new Date()) / 86400000); }
+  /* فرق أيام تقويمية: بناخد سنة/شهر/يوم التاريخ المحلي ونحوّلها UTC، فالفرق مايتأثرش بالساعة ولا بالتوقيت الصيفي */
+  function rmDayNum(d) { return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); }
+  function rmDiff(iso) {
+    var p = String(iso).split('-');
+    return Math.round((Date.UTC(+p[0], +p[1] - 1, +p[2]) - rmDayNum(new Date())) / 86400000);
+  }
+  function rmDayIdx() { return Math.floor(rmDayNum(new Date()) / 86400000); }
   function rmFmt(iso) {
     try {
       return new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
