@@ -1,5 +1,5 @@
 /* بصمة خير — offline shell */
-const VERSION = 'v28';
+const VERSION = 'v29';
 const CACHE = 'bx-shell-' + VERSION;
 const CORE = [
   './', './index.html', './manifest.json', './mark.png',
@@ -32,6 +32,12 @@ self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
     const keys = await caches.keys();
     await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
+    // لو التحميل الأول قطع قبل ما يخلص، نكمّل الناقص
+    const c = await caches.open(CACHE);
+    await Promise.all(CORE.map(async (u) => {
+      const hit = await c.match(u);
+      if (!hit) await c.add(new Request(u, { cache: 'reload' })).catch(() => {});
+    }));
     await self.clients.claim();
   })());
 });
