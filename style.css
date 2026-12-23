@@ -828,3 +828,31 @@ body.has-player{padding-bottom:186px}
 .dl-r{display:block;font-size:10.5px;color:var(--ink-soft);margin-top:3px;line-height:1.7}
 .dl-go{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:var(--ink-soft);margin-top:8px}
 .dl-go svg{width:13px;height:13px}
+
+/* ===== رمضان ===== */
+.rm-card{position:relative;overflow:hidden;background:var(--card);border:1px solid var(--line);
+  border-radius:var(--radius);padding:14px 15px 12px;margin:14px 0 6px;box-shadow:var(--shadow)}
+.rm-card::before{content:"";position:absolute;inset:0 0 auto 0;height:58px;
+  background:linear-gradient(180deg,var(--gold-soft),transparent);opacity:.55;pointer-events:none}
+.rm-top{position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.rm-kicker{display:block;font-size:11.5px;font-weight:700;color:var(--gold-ink)}
+.rm-num{display:flex;align-items:baseline;gap:6px;margin-top:1px}
+.rm-num b{font-size:33px;line-height:1.05;font-weight:800;color:var(--gold-ink);font-variant-numeric:tabular-nums}
+.rm-num span{font-size:12px;font-weight:600;color:var(--ink-soft)}
+.rm-moon{flex:0 0 auto;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;
+  background:var(--bg-soft);border:1px solid var(--line);color:var(--gold-ink)}
+.rm-moon svg{width:19px;height:19px}
+.rm-when{margin:7px 0 3px;font-size:12.5px;font-weight:600;color:var(--ink);line-height:1.6}
+.rm-cal{margin:0 0 4px;font-size:11px;line-height:1.55;color:var(--ink-soft)}
+.rm-block{margin-top:9px;padding-top:9px;border-top:1px dashed var(--line)}
+.rm-block h4{margin:0 0 5px;font-size:12px;font-weight:700;color:var(--green);
+  display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.rm-theme{font-style:normal;font-size:10.5px;font-weight:600;color:var(--gold-ink);
+  background:var(--bg-soft);border:1px solid var(--line);border-radius:7px;padding:1px 7px}
+.rm-t{margin:0 0 5px;font-size:13px;line-height:1.8;color:var(--ink)}
+.rm-q{font-family:"Amiri","Noto Naskh Arabic",serif;font-size:16.5px;line-height:2}
+.rm-clamp{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.rm-src{margin:0;font-size:10.5px;line-height:1.55;color:var(--ink-soft)}
+.rm-src a{color:var(--green);text-decoration:underline}
+.rm-more{display:inline-block;margin-top:9px;font-size:12px;font-weight:700;color:var(--green)}
+.rm-page{margin:8px 0 14px}

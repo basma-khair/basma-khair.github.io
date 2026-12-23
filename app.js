@@ -323,6 +323,7 @@
     }).join('') + '</div>';
     html += '<p class="bx-dateline" id="bxDate">' + gregDate(new Date()) + '</p>';
     html += dailyCard();
+    html += rmCard();
     html += '<div class="bx-secttl"><h2>الوصول السريع</h2></div>';
     html += '<nav class="bx-grid">' + [
       { href: '#/quran', icon: 'quran', title: 'القرآن', sub: 'قراءة وسماع' },
@@ -1972,6 +1973,114 @@
   }
 
 
+  /* ---------- رمضان ---------- */
+  function rmData() { return (typeof DATA !== 'undefined' && DATA.ramadan) ? DATA.ramadan : null; }
+  function rmMid(d) { var x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); }
+  function rmDiff(iso) { return Math.round((rmMid(new Date(iso + 'T00:00:00')) - rmMid(new Date())) / 86400000); }
+  function rmDayIdx() { return Math.floor(rmMid(new Date()) / 86400000); }
+  function rmFmt(iso) {
+    try {
+      return new Intl.DateTimeFormat('ar-EG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+        .format(new Date(iso + 'T00:00:00'));
+    } catch (e) { return iso; }
+  }
+  function rmState() {
+    var r = rmData(); if (!r) return null;
+    var d = rmDiff(r.start);
+    if (d > 0) return { phase: 'before', days: d };
+    if (d > -r.days) return { phase: 'during', day: 1 + d, left: r.days + d };
+    return { phase: 'after', days: rmDiff(r.nextStart) };
+  }
+  function rmParts() {
+    var r = rmData(), st = rmState();
+    if (!r || !st) return null;
+    if (st.phase === 'before') {
+      var when = 'يبدأ ' + rmFmt(r.start);
+      if (st.days <= 2) when += ' — الموعد تقريبي، ممكن يبقى يوم قبل أو يوم بعد حسب رؤية الهلال';
+      return { sig: 'b' + st.days, num: arNum(st.days), unit: st.days === 1 ? 'يوم باقي' : 'يوم باقي', when: when };
+    }
+    if (st.phase === 'during') {
+      return { sig: 'd' + st.day, num: arNum(st.day), unit: 'يوم من رمضان',
+        when: 'باقي ' + arNum(st.left) + ' يوم على العيد (تقديرًا)' };
+    }
+    return { sig: 'a' + st.days, num: arNum(st.days), unit: 'يوم على رمضان ' + arNum(r.nextYear),
+      when: 'يبدأ ' + rmFmt(r.nextStart) };
+  }
+  function rmCard() {
+    var r = rmData(), p = rmParts();
+    if (!r || !p) return '';
+    var i = rmDayIdx();
+    var h = r.hadiths[i % r.hadiths.length];
+    var q = r.duas[(i * 3 + 1) % r.duas.length];
+    return '<section class="rm-card" id="rmCard">' +
+      '<div class="rm-top"><div>' +
+      '<span class="rm-kicker">رمضان ' + arNum(r.hijriYear) + '</span>' +
+      '<div class="rm-num" id="rmNum" data-sig="' + p.sig + '"><b id="rmDays">' + p.num + '</b>' +
+      '<span id="rmUnit">' + esc(p.unit) + '</span></div></div>' +
+      '<span class="rm-moon" aria-hidden="true">' + ico('moon') + '</span></div>' +
+      '<p class="rm-when" id="rmWhen">' + esc(p.when) + '</p>' +
+      '<p class="rm-cal">التقويم: ' + esc(r.cal.name) + ' عبر Aladhan (' + esc(r.cal.method) + ') — حسابي، وبداية الشهر الفعلية برؤية الهلال.</p>' +
+      '<div class="rm-block"><h4>حديث اليوم <i class="rm-theme">' + esc(h.theme) + '</i></h4>' +
+      '<p class="rm-t rm-clamp">' + esc(h.t) + '</p>' +
+      '<p class="rm-src">' + esc(h.r) + ' · ' + esc(h.g) + ' · hadeethenc.com</p></div>' +
+      '<div class="rm-block"><h4>دعاء اليوم</h4>' +
+      '<p class="rm-t rm-q rm-clamp">' + esc(q.t) + '</p>' +
+      '<p class="rm-src">' + (q.kind === 'quran'
+        ? 'سورة ' + esc(q.surah) + ' · آية ' + arNum(q.a) + ' — Al Quran Cloud'
+        : esc(q.src)) + '</p></div>' +
+      '<a class="rm-more" href="#/ramadan">كل محتوى رمضان ومصادره ›</a></section>';
+  }
+  var rmClock = null;
+  function rmStartClock() {
+    if (rmClock) return;
+    rmClock = setInterval(function () {
+      var el = document.getElementById('rmNum');
+      if (!el) return;
+      var p = rmParts();
+      if (!p || el.getAttribute('data-sig') === p.sig) return;
+      el.setAttribute('data-sig', p.sig);
+      el.innerHTML = '<b id="rmDays">' + p.num + '</b><span id="rmUnit">' + esc(p.unit) + '</span>';
+      var w = document.getElementById('rmWhen');
+      if (w) w.textContent = p.when;
+    }, 30000);
+  }
+  function ramadanView() {
+    var r = rmData();
+    if (!r) return notFound();
+    var p = rmParts();
+    var html = viewBar('رمضان ' + arNum(r.hijriYear), 'العدّ التنازلي ومحتوى الشهر بمصادره');
+    html += '<div class="rm-card rm-page">' +
+      '<div class="rm-top"><div>' +
+      '<span class="rm-kicker">رمضان ' + arNum(r.hijriYear) + ' هـ</span>' +
+      '<div class="rm-num"><b>' + p.num + '</b><span>' + esc(p.unit) + '</span></div></div>' +
+      '<span class="rm-moon" aria-hidden="true">' + ico('moon') + '</span></div>' +
+      '<p class="rm-when">' + esc(p.when) + '</p></div>';
+    html += '<section class="bx-panel"><h3>التقويم وطريقة الحساب</h3>' +
+      '<p>أول رمضان ' + arNum(r.hijriYear) + ': <b>' + esc(rmFmt(r.start)) + '</b> — ' + esc(r.cal.name) +
+      ' عبر <a href="' + esc(r.cal.link) + '" target="_blank" rel="noopener">Aladhan</a> (طريقة ' + esc(r.cal.method) + ').</p>' +
+      '<p>آخر يوم تقديرًا: ' + esc(rmFmt(r.end)) + '، وبداية شوال (العيد): ' + esc(rmFmt(r.eid)) + '.</p>' +
+      '<p class="rm-src">التقويم حسابي، وبداية الشهر الفعلية تُعلن برؤية الهلال، فقد تختلف يومًا قبل أو بعد. رمضان ' +
+      arNum(r.nextYear) + ' يبدأ تقديرًا ' + esc(rmFmt(r.nextStart)) + '.</p></section>';
+    html += '<div class="bx-secttl"><h2>أحاديث الشهر</h2></div>';
+    r.hadiths.forEach(function (h) {
+      html += '<section class="bx-panel"><h3>' + esc(h.theme) + '</h3>' +
+        '<p class="rm-t">' + esc(h.t) + '</p>' +
+        '<p class="rm-src">' + (h.a ? esc(h.a) + ' — ' : '') + esc((h.rAll || [h.r]).join(' · ')) +
+        ' · ' + esc(h.g) + ' · <a href="' + esc(h.link) + '" target="_blank" rel="noopener">hadeethenc</a></p></section>';
+    });
+    html += '<div class="bx-secttl"><h2>أدعية</h2></div>';
+    r.duas.forEach(function (q) {
+      html += '<section class="bx-panel">' +
+        '<p class="rm-t rm-q">' + esc(q.t) + '</p>' +
+        '<p class="rm-src">' + (q.kind === 'quran'
+          ? 'سورة ' + esc(q.surah) + ' · آية ' + arNum(q.a) + ' — نص المصحف: Al Quran Cloud (quran-uthmani)'
+          : esc(q.src) + ' — hisnmuslim.com') + '</p></section>';
+    });
+    html += '<section class="bx-panel"><h3>مصادر محتوى رمضان</h3>' +
+      '<p>التقويم: ' + esc(r.cal.name) + ' عبر Aladhan. الأحاديث ودرجاتها: hadeethenc.com. الآيات: Al Quran Cloud (quran-uthmani). الدعاء المأثور: حصن المسلم عبر hisnmuslim.com.</p></section>';
+    app.innerHTML = html;
+  }
+
   /* ---------- معلومة اليوم ---------- */
   function dailyItem() {
     var arr = DATA.daily || [];
@@ -2004,6 +2113,7 @@
     html += '<section class="bx-panel"><h3>الأحاديث ومعلومة اليوم</h3><p>من <a href="https://hadeethenc.com" target="_blank" rel="noopener">موسوعة الحديث (hadeethenc.com)</a> — النص والحكم والمصدر والمراجع زي ما هي. معلومة اليوم بتختار من الأحاديث اللي حكمها «صحيح» بس، وبتعرض الكتاب والرقم معاها.</p></section>';
     html += '<section class="bx-panel"><h3>الأذكار</h3><p>من «حصن المسلم» عبر <a href="https://www.hisnmuslim.com" target="_blank" rel="noopener">hisnmuslim.com</a>. النص بس، من غير صوت.</p></section>';
     html += '<section class="bx-panel"><h3>الأدعية</h3><p>آيات قرآنية بنص المصحف من Al Quran Cloud، مختارة حسب الموضوع.</p></section>';
+    html += '<section class="bx-panel"><h3>رمضان</h3><p>التقويم من <a href="https://aladhan.com" target="_blank" rel="noopener">Aladhan</a> (أم القرى، طريقة HJCoSA)، والأحاديث ودرجاتها من <a href="https://hadeethenc.com" target="_blank" rel="noopener">hadeethenc.com</a>، والآيات من Al Quran Cloud (quran-uthmani)، والدعاء المأثور من حصن المسلم.</p></section>';
     html += '<section class="bx-panel"><h3>مواقيت الصلاة</h3><p>من <a href="https://aladhan.com" target="_blank" rel="noopener">Aladhan</a> — طريقة الحساب: الهيئة المصرية العامة للمساحة (method 5)، لكل مدينة بإحداثياتها.</p></section>';
     html += '<section class="bx-panel"><h3>الإذاعة</h3><p>إذاعة القرآن الكريم من القاهرة عبر <a href="https://www.radiojar.com" target="_blank" rel="noopener">RadioJar</a>، وإذاعتا الترتيل والتفسير من <a href="https://qurango.net" target="_blank" rel="noopener">Qurango</a>.</p></section>';
     html += '<section class="bx-panel"><h3>الألعاب</h3><p>أسئلة «اختبر حفظك» بتتولّد من نص المصحف نفسه، والإجابة الصح هي نص الآية اللي بعدها.</p></section>';
@@ -2163,6 +2273,7 @@
       case 'tasbih': return tasbihView();
       case 'reciters': return reciterListView(lastRecBack || '#/quran');
       case 'khatma': return khatmaView();
+      case 'ramadan': return ramadanView();
       case 'sources': return sourcesView();
       case 'theme': return themeView();
       case 'install': return installView();
@@ -2201,6 +2312,7 @@
   var qTheme = new URLSearchParams(location.search).get('theme');
   applyTheme(qTheme && THEMES.some(function (t) { return t.id === qTheme; }) ? qTheme : currentTheme());
   route();
+  rmStartClock();
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
     window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
   }
