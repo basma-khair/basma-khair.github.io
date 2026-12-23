@@ -1,10 +1,11 @@
 /* بصمة خير — offline shell */
-const VERSION = 'v29';
+const VERSION = 'v30';
 const CACHE = 'bx-shell-' + VERSION;
 const CORE = [
   './', './index.html', './manifest.json', './mark.png',
   './icon-180.png', './icon-192.png', './icon-512.png', './icon-512-maskable.png',
-  './style.css?v=' + VERSION, './app.js?v=' + VERSION, './data.js?v=' + VERSION
+  './style.css?v=' + VERSION, './app.js?v=' + VERSION, './data.js?v=' + VERSION,
+  './quran-offline.js?v=' + VERSION
 ];
 const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&family=Amiri:wght@400;700&family=Amiri+Quran&family=Noto+Naskh+Arabic:wght@400;700&family=Aref+Ruqaa:wght@400;700&display=swap';
 

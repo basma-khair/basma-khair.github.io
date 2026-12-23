@@ -566,7 +566,7 @@
     html += '<button class="qn-rec-pick" type="button" id="qRecPick">تغيير القارئ — ' + esc(r.n) + ' <span>(' + DATA.reciters.length + ' قارئ)</span></button>';
 
     html += '<div id="qTafsir" hidden></div>';
-    html += '<p class="qn-hint">' + (tajOn()
+    html += '<p class="qn-hint" id="qHint">' + (tajOn()
       ? 'ألوان التجويد شغالة — ﴿رقم الآية﴾ يفتح التفسير والحفظ. اقفل الألوان عشان تسمع أي كلمة لوحدها.'
       : 'اضغط على أي كلمة تسمعها لوحدها، واضغط ﴿رقم الآية﴾ يفتح التفسير والحفظ.') + '</p>';
     html += '<div class="qn-mushaf" id="qMushaf" style="--qfont:' + f.css + ';--qfs:' + qSize() + 'px">' + loading('بيجيب السورة…') + '</div>';
@@ -580,6 +580,10 @@
     ready.then(function (res) {
       var data = res[0], taj = res[1];
       renderMushaf(data, n, targetA, taj);
+      if (tajOn() && !taj) {
+        var hint = document.getElementById('qHint');
+        if (hint) hint.innerHTML = 'ألوان التجويد محتاجة تتحمّل مرة واحدة وأنت متصل — النص ظاهر دلوقتي بدون ألوان.';
+      }
       loadAudioSize(n);
     }).catch(function (e) {
       var box = document.getElementById('qMushaf');
@@ -588,22 +592,61 @@
   }
 
   var BASMALA = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
+
+  /* نص المصحف كامل محفوظ مع التطبيق (quran-offline.js) — بيشتغل من غير نت من أول مرة */
+  var qLocalPromise = null;
+  function quranLocalReady() {
+    if (window.QURAN_TEXT) return Promise.resolve(window.QURAN_TEXT);
+    if (qLocalPromise) return qLocalPromise;
+    qLocalPromise = new Promise(function (resolve) {
+      var t0 = Date.now();
+      (function poll() {
+        if (window.QURAN_TEXT) return resolve(window.QURAN_TEXT);
+        if (Date.now() - t0 > 9000) return resolve(null);
+        setTimeout(poll, 60);
+      })();
+    });
+    return qLocalPromise;
+  }
+  function localSurahRaw(n) {
+    var all = window.QURAN_TEXT;
+    if (!all || !all[String(n)]) return null;
+    return all[String(n)].map(function (a, i) {
+      return { numberInSurah: i + 1, text: a[0], juz: a[1], hizbQuarter: a[2] };
+    });
+  }
+  function shapeAyahs(raw, n) {
+    if (n === 1 && raw[0]) BASMALA = String(raw[0].text).replace(/^\ufeff/, '').trim() || BASMALA;
+    return raw.map(function (a, i) {
+      var txt = String(a.text).replace(/^\ufeff/, '');
+      // المصدر بيحط البسملة في أول آية من كل سورة (ما عدا التوبة) — نفصلها زي المصحف
+      if (i === 0 && n !== 1 && n !== 9 && BASMALA) {
+        var bt = txt.split(/\s+/).filter(Boolean);
+        if (bt.length > 4 && normAr(bt.slice(0, 4).join(' ')) === normAr(BASMALA)) txt = bt.slice(4).join(' ');
+      }
+      return { n: i + 1, text: txt, juz: a.juz, hizb: Math.ceil(a.hizbQuarter / 4) };
+    });
+  }
   function loadSurahText(n) {
     if (surahCache[n]) return Promise.resolve(surahCache[n]);
-    return api('https://api.alquran.cloud/v1/surah/' + n + '/quran-uthmani', 15000).then(function (j) {
-      var ayahs = j.data.ayahs;
-      if (n === 1 && ayahs[0]) BASMALA = ayahs[0].text.replace(/^\ufeff/, '').trim() || BASMALA;
-      var out = ayahs.map(function (a, i) {
-        var txt = a.text.replace(/^\ufeff/, '');
-        // المصدر بيحط البسملة في أول آية من كل سورة (ما عدا التوبة) — نفصلها زي المصحف
-        if (i === 0 && n !== 1 && n !== 9 && BASMALA) {
-          var bt = txt.split(/\s+/).filter(Boolean);
-          if (bt.length > 4 && normAr(bt.slice(0, 4).join(' ')) === normAr(BASMALA)) txt = bt.slice(4).join(' ');
-        }
-        return { n: a.numberInSurah, text: txt, juz: a.juz, hizb: Math.ceil(a.hizbQuarter / 4) };
-      });
+    var local = localSurahRaw(n);
+    if (local) {
+      var out = shapeAyahs(local, n);
       surahCache[n] = out;
-      return out;
+      return Promise.resolve(out);
+    }
+    return quranLocalReady().then(function () {
+      var again = localSurahRaw(n);
+      if (again) {
+        var o2 = shapeAyahs(again, n);
+        surahCache[n] = o2;
+        return o2;
+      }
+      return api('https://api.alquran.cloud/v1/surah/' + n + '/quran-uthmani', 15000).then(function (j) {
+        var o3 = shapeAyahs(j.data.ayahs, n);
+        surahCache[n] = o3;
+        return o3;
+      });
     });
   }
 
@@ -1709,8 +1752,18 @@
     }
     return out;
   }
+  function localTaj(n) {
+    var all = window.QURAN_TAJWEED;
+    if (!all || !all[String(n)]) return null;
+    var map = {};
+    all[String(n)].forEach(function (a, i) { map[i + 1] = a[0]; });
+    return map;
+  }
   function loadTajText(n) {
     if (tajCache[n]) return Promise.resolve(tajCache[n]);
+    var local = localTaj(n);
+    if (local) { tajCache[n] = local; return Promise.resolve(local); }
+    if (!navigator.onLine) return Promise.reject(new Error('offline'));
     return api('https://api.alquran.cloud/v1/surah/' + n + '/quran-tajweed', 20000).then(function (j) {
       var map = {};
       (j.data.ayahs || []).forEach(function (a) { map[a.numberInSurah] = a.text; });
@@ -1981,6 +2034,13 @@
   function netFail() {
     netDown = true;
     netBar();
+  setTimeout(function () {
+    if (!navigator.onLine || window.QURAN_TAJWEED) return;
+    var t = document.createElement('script');
+    t.src = 'quran-tajweed-offline.js?v=30';
+    t.async = true;
+    document.head.appendChild(t);
+  }, 5000);
     if (netDownTimer) clearTimeout(netDownTimer);
     netDownTimer = setTimeout(function () { netDown = false; netBar(); }, 60000);
   }
@@ -2139,6 +2199,7 @@
     html += '<section class="bx-panel"><h3>الأحاديث ومعلومة اليوم</h3><p>من <a href="https://hadeethenc.com" target="_blank" rel="noopener">موسوعة الحديث (hadeethenc.com)</a> — النص والحكم والمصدر والمراجع زي ما هي. معلومة اليوم بتختار من الأحاديث اللي حكمها «صحيح» بس، وبتعرض الكتاب والرقم معاها.</p></section>';
     html += '<section class="bx-panel"><h3>الأذكار</h3><p>من «حصن المسلم» عبر <a href="https://www.hisnmuslim.com" target="_blank" rel="noopener">hisnmuslim.com</a>. النص بس، من غير صوت.</p></section>';
     html += '<section class="bx-panel"><h3>الأدعية</h3><p>آيات قرآنية بنص المصحف من Al Quran Cloud، مختارة حسب الموضوع.</p></section>';
+    html += '<section class="bx-panel"><h3>نص المصحف بدون نت</h3><p>نص القرآن كامل (١١٤ سورة) محفوظ مع التطبيق من <a href="https://alquran.cloud" target="_blank" rel="noopener">Al Quran Cloud</a> — رواية حفص، نسخة quran-uthmani، وبيتحمّل مرة واحدة مع التطبيق ويفتح من غير نت. ملف ألوان التجويد بيتحمّل في الخلفية بعد أول فتح.</p></section>';
     html += '<section class="bx-panel"><h3>رمضان</h3><p>التقويم من <a href="https://aladhan.com" target="_blank" rel="noopener">Aladhan</a> (أم القرى، طريقة HJCoSA)، والأحاديث ودرجاتها من <a href="https://hadeethenc.com" target="_blank" rel="noopener">hadeethenc.com</a>، والآيات من Al Quran Cloud (quran-uthmani)، والدعاء المأثور من حصن المسلم.</p></section>';
     html += '<section class="bx-panel"><h3>مواقيت الصلاة</h3><p>من <a href="https://aladhan.com" target="_blank" rel="noopener">Aladhan</a> — طريقة الحساب: الهيئة المصرية العامة للمساحة (method 5)، لكل مدينة بإحداثياتها.</p></section>';
     html += '<section class="bx-panel"><h3>الإذاعة</h3><p>إذاعة القرآن الكريم من القاهرة عبر <a href="https://www.radiojar.com" target="_blank" rel="noopener">RadioJar</a>، وإذاعتا الترتيل والتفسير من <a href="https://qurango.net" target="_blank" rel="noopener">Qurango</a>.</p></section>';
