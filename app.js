@@ -2031,7 +2031,21 @@
   /* ---------- sources ---------- */
   function sourcesView() {
     var html = viewBar('المصادر', 'مصدر كل محتوى');
-    html += '<p class="bx-explainer">كل حاجة في التطبيق جاية من مصدر منشور، ومكتوب هنا. مفيش نص مكتوب من عندنا.</p>';
+    html += '<p class="bx-explainer">كل حاجة في التطبيق جاية من مصدر منشور، ومكتوب هنا. مفيش نص ديني مكتوب من عندنا.</p>';
+    html += '<section class="bx-panel"><h3>نص المصحف</h3><p>رسم عثماني من <a href="https://alquran.cloud" target="_blank" rel="noopener">Al Quran Cloud</a> (طبعة quran-uthmani).</p></section>';
+    html += '<section class="bx-panel"><h3>التلاوات</h3><p>ملفات كاملة لكل سورة من <a href="https://mp3quran.net" target="_blank" rel="noopener">mp3quran.net</a>، بعدد ' + DATA.reciters.length + ' قارئ.</p></section>';
+    html += '<section class="bx-panel"><h3>التفسير</h3><p>' + TAFSIRS.map(function (t) { return esc(t.name); }).join('، ') +
+      '. من <a href="https://quran.com" target="_blank" rel="noopener">Quran.com API</a>، وتفسير الجلالين من <a href="https://alquran.cloud" target="_blank" rel="noopener">Al Quran Cloud</a> (ar.jalalayn).</p></section>';
+    html += '<section class="bx-panel"><h3>صوت الكلمات</h3><p>لكل كلمة ملف صوتي من <a href="https://quran.com" target="_blank" rel="noopener">Quran.com</a> (audio.qurancdn.com)، بنفس ترقيم كلمات الآية.</p></section>';
+    html += '<section class="bx-panel"><h3>التجويد</h3><p>نص المصحف المجوّد وألوان الأحكام من طبعة <span dir="ltr">quran-tajweed</span> على <a href="https://alquran.cloud" target="_blank" rel="noopener">Al Quran Cloud</a>، والأمثلة آيات حقيقية منها.</p></section>';
+    html += '<section class="bx-panel"><h3>متن التجويد</h3><p>«المقدمة الجزرية» لابن الجزري، والنص من <a href="https://ar.wikisource.org/wiki/الجزرية" target="_blank" rel="noopener">ويكي مصدر</a>، مع شرح مبسّط من عندنا تحت كل بيت.</p></section>';
+    html += '<section class="bx-panel"><h3>الأحاديث ومعلومة اليوم</h3><p>من <a href="https://hadeethenc.com" target="_blank" rel="noopener">موسوعة الحديث (hadeethenc.com)</a> — النص والحكم والمصدر والمراجع زي ما هي. معلومة اليوم بتختار من الأحاديث اللي حكمها «صحيح» بس، وبتعرض الكتاب والرقم معاها.</p></section>';
+    html += '<section class="bx-panel"><h3>الأذكار</h3><p>من «حصن المسلم» عبر <a href="https://www.hisnmuslim.com" target="_blank" rel="noopener">hisnmuslim.com</a>. النص بس، من غير صوت.</p></section>';
+    html += '<section class="bx-panel"><h3>الأدعية</h3><p>آيات قرآنية بنص المصحف من Al Quran Cloud، مختارة حسب الموضوع.</p></section>';
+    html += '<section class="bx-panel"><h3>مواقيت الصلاة</h3><p>من <a href="https://aladhan.com" target="_blank" rel="noopener">Aladhan</a> — طريقة الحساب: الهيئة المصرية العامة للمساحة (method 5)، لكل مدينة بإحداثياتها.</p></section>';
+    html += '<section class="bx-panel"><h3>الإذاعة</h3><p>إذاعة القرآن الكريم من القاهرة عبر <a href="https://www.radiojar.com" target="_blank" rel="noopener">RadioJar</a>، وإذاعتا الترتيل والتفسير من <a href="https://qurango.net" target="_blank" rel="noopener">Qurango</a>.</p></section>';
+    html += '<section class="bx-panel"><h3>صوت الأذان</h3><p>تسجيل «Azan» من <a href="https://commons.wikimedia.org/wiki/File:Azan.ogg" target="_blank" rel="noopener">ويكيميديا كومنز</a>، صاحبه Andrewler، برخصة CC BY-SA 4.0.</p></section>';
+    html += '<section class="bx-panel"><h3>الألعاب</h3><p>أسئلة «اختبر حفظك» بتتولّد من نص المصحف نفسه، والإجابة الصح هي نص الآية اللي بعدها.</p></section>';
     app.innerHTML = html;
   }
 
