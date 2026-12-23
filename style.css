@@ -486,17 +486,34 @@ svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-l
 #qnBarRange{flex:1;height:4px;accent-color:var(--gold);background:transparent;cursor:pointer}
 body.has-player{padding-bottom:186px}
 
-/* خط الفوتر الخطّي */
-.bx-footer-credit{font-family:"Aref Ruqaa","Amiri",serif;font-size:18px;font-weight:400;letter-spacing:.2px;line-height:1.6;margin:0 0 18px}
-.bx-footer-dua{
-  font-family:"Aref Ruqaa","Amiri",serif;font-size:23px;color:var(--gold-ink);
-  max-width:24ch;margin:0 auto 6px;line-height:2.1;letter-spacing:.3px;
-  text-wrap:balance;
+/* الفوتر: خط نسخ واضح بعرض كامل */
+.bx-footer{
+  max-width:100%;margin:26px 0 0;padding:26px 18px 40px;
+  text-align:center;border-top:1px solid var(--line);background:var(--bg-soft);
 }
-.bx-footer-actions{gap:12px;margin:30px 0 6px}
-.bx-footer-actions .bx-mini{font-size:13.5px;padding:11px 20px}
-@media (max-width:380px){
-  .bx-footer-dua{font-size:19px;max-width:24ch}
+.bx-footer-credit{
+  font-family:"Noto Naskh Arabic","Amiri",serif;
+  font-size:17px;font-weight:700;line-height:1.9;letter-spacing:0;
+  color:var(--green);margin:0 0 14px;
+}
+.bx-footer-dua{
+  font-family:"Noto Naskh Arabic","Amiri",serif;
+  font-size:19px;font-weight:400;line-height:2.25;letter-spacing:0;
+  color:var(--gold-ink);
+  max-width:100%;margin:0 auto 18px;
+  text-align:center;
+}
+.bx-footer-actions{
+  display:grid;grid-template-columns:1fr 1fr;gap:10px;
+  margin:0 auto;max-width:520px;
+}
+.bx-footer-actions .bx-mini{
+  display:flex;align-items:center;justify-content:center;
+  font-family:"Tajawal",sans-serif;font-size:13.5px;font-weight:700;
+  padding:12px 10px;border-radius:14px;width:100%;
+}
+@media (max-width:360px){
+  .bx-footer-dua{font-size:17px}
   .bx-footer-credit{font-size:15.5px}
 }
 
