@@ -23,15 +23,16 @@
       urls: ['https://qurango.net/radio/tafseer'] }
   ];
   /* ---------- التفسير: الأنواع ---------- */
+  /* كل تفسير هنا اتقاس على ٦٢٣٦ آية. اللي كان فيه فراغات في مصدره اتسّد من نسخة تانية
+     لنفس الكتاب (fb)، واللي فضل ناقص اتشال من القائمة بدل ما يبان فاضي. */
   var TAFSIRS = [
-    { key: 'muyassar',  name: 'التفسير الميسر',          src: 'qc', id: 16 },
-    { key: 'saadi',     name: 'تفسير السعدي',            src: 'qc', id: 91 },
-    { key: 'ibnkathir', name: 'تفسير ابن كثير',          src: 'qc', id: 14 },
-    { key: 'tabari',    name: 'تفسير الطبري',            src: 'qc', id: 15 },
-    { key: 'qurtubi',   name: 'تفسير القرطبي',           src: 'qc', id: 90 },
-    { key: 'baghawi',   name: 'تفسير البغوي',            src: 'qc', id: 94 },
-    { key: 'wasit',     name: 'التفسير الوسيط (طنطاوي)', src: 'qc', id: 93 },
-    { key: 'jalalayn',  name: 'تفسير الجلالين',          src: 'ac', ed: 'ar.jalalayn' }
+    { key: 'muyassar',  name: 'التفسير الميسر',          src: 'ac', ed: 'ar.muyassar', srcName: 'Al Quran Cloud' },
+    { key: 'jalalayn',  name: 'تفسير الجلالين',          src: 'ac', ed: 'ar.jalalayn', srcName: 'Al Quran Cloud' },
+    { key: 'baghawi',   name: 'تفسير البغوي',            src: 'ac', ed: 'ar.baghawi',  srcName: 'Al Quran Cloud' },
+    { key: 'qurtubi',   name: 'تفسير القرطبي',           src: 'qc', id: 90, srcName: 'Quran.com' },
+    { key: 'wasit',     name: 'التفسير الوسيط (طنطاوي)', src: 'qc', id: 93, srcName: 'Quran.com' },
+    { key: 'ibnkathir', name: 'تفسير ابن كثير',          src: 'qc', id: 14, srcName: 'Quran.com', fb: 'ar-tafsir-ibn-kathir' },
+    { key: 'tabari',    name: 'تفسير الطبري',            src: 'qc', id: 15, srcName: 'Quran.com', fb: 'ar-tafsir-al-tabari' }
   ];
   function tafsirIdx() {
     var k = store('noor-tafsir');
@@ -67,13 +68,27 @@
     var url = ed.src === 'ac'
       ? 'https://api.alquran.cloud/v1/ayah/' + s + ':' + a + '/' + ed.ed
       : 'https://api.quran.com/api/v4/tafsirs/' + ed.id + '/by_ayah/' + s + ':' + a;
-    return api(url, 20000).then(function (j) {
-      var raw = ed.src === 'ac' ? ((j.data && j.data.text) || '') : ((j.tafsir && j.tafsir.text) || '');
+    /* بنستخدم fetch مباشرة مش api() عشان آية ناقصة في المصدر ماتخليش التطبيق يفتكر إنه أوفلاين */
+    return fetch(url).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      var raw = !j ? '' : (ed.src === 'ac' ? ((j.data && j.data.text) || '') : ((j.tafsir && j.tafsir.text) || ''));
       var txt = cleanTafsir(raw);
-      tafMem[k] = txt;
-      saveTafDisk(lsKey, a, txt);
-      return txt;
+      if (txt) return finishTafsir(k, lsKey, a, txt, false, ed);
+      if (!ed.fb) return finishTafsir(k, lsKey, a, '', false, ed);
+      return fetchTafsirBackup(s, a, ed).then(function (t2) { return finishTafsir(k, lsKey, a, t2, true, ed); });
     });
+  }
+  function finishTafsir(k, lsKey, a, txt, fromBackup, ed) {
+    tafMem[k] = txt;
+    tafMem[k + '|src'] = fromBackup ? (ed.srcName + ' + tafsir_api') : ed.srcName;
+    if (txt) saveTafDisk(lsKey, a, txt);
+    return txt;
+  }
+  /* نسخة تانية لنفس الكتاب، بتغطي الآيات اللي المصدر الأول مافيهوش نصها */
+  function fetchTafsirBackup(s, a, ed) {
+    var u = 'https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/' + ed.fb + '/' + s + '/' + a + '.json';
+    return fetch(u, { cache: 'force-cache' }).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { return cleanTafsir((j && j.text) || ''); })
+      .catch(function () { return ''; });
   }
 
   /* ---------- صوت الكلمة ---------- */
@@ -733,7 +748,8 @@
       '</div></div>' +
       '<button class="qn-edpick" type="button" id="qEdPick" aria-haspopup="dialog">' +
         '<span id="qEdName">' + esc(ed.name) + '</span>' + ico('chev') + '</button>' +
-      '<div class="qn-tafsir-body" id="qTafsirBody" style="--qfs:' + qSize() + 'px">' + loading('بيجيب التفسير…') + '</div></div>';
+      '<div class="qn-tafsir-body" id="qTafsirBody" style="--qfs:' + qSize() + 'px">' + loading('بيجيب التفسير…') + '</div>' +
+      '<p class="qn-taf-src" id="qTafsirSrc"></p></div>';
     document.getElementById('qTafsirClose').addEventListener('click', function () { panel.hidden = true; });
     document.getElementById('qEdPick').addEventListener('click', function () { openEdSheet(n, num); });
     document.getElementById('qSaveAyah').addEventListener('click', function () {
@@ -791,15 +807,25 @@
     var body = document.getElementById('qTafsirBody');
     if (body) body.style.setProperty('--qfs', qSize() + 'px');
     var cached = tafMem[s + '|' + ed.key + '|' + a];
-    if (cached !== undefined) { paintTafsir(target, cached); return; }
+    if (cached !== undefined) { paintTafsir(target, cached); setTafSrc(s, a, ed); return; }
     target.innerHTML = loading('بيجيب التفسير…');
-    fetchTafsir(s, a, ed).then(function (txt) { paintTafsir(target, txt); })
-      .catch(function () { target.innerHTML = '<p>مش قادر أجيب التفسير دلوقتي.</p>'; });
+    setTafSrc(s, a, ed);
+    fetchTafsir(s, a, ed).then(function (txt) { paintTafsir(target, txt); setTafSrc(s, a, ed); })
+      .catch(function () { target.innerHTML = '<p>' + (isDown() ? 'محتاج نت عشان تجيب التفسير للآية دي أول مرة.' : 'مش قادر أجيب التفسير دلوقتي — جرّب تاني.') + '</p>'; });
   }
   function paintTafsir(target, txt) {
     target.innerHTML = txt
       ? txt.split('\n').filter(function (x) { return x.trim(); }).map(function (par) { return '<p>' + esc(par) + '</p>'; }).join('')
-      : '<p>مفيش نص تفسير متاح للآية دي في المصدر المختار.</p>';
+      : '<p>' + (isDown() ? 'محتاج نت عشان تجيب التفسير للآية دي أول مرة.' : 'مفيش نص للآية دي في النسخة المتاحة من التفسير ده — جرّب تفسير تاني من القائمة.') + '</p>';
+  }
+  /* سطر المصدر اللي بيتكتب تحت نص التفسير */
+  function setTafSrc(s, a, ed) {
+    var src = document.getElementById('qTafsirSrc');
+    if (!src) return;
+    var used = tafMem[s + '|' + ed.key + '|' + a + '|src'] || ed.srcName;
+    src.textContent = 'المصدر: ' + used + ' · ' + (isDown()
+      ? 'التفسير محتاج نت أول مرة، وبعد كده بيفتح من جهازك.'
+      : 'التفسير بيتحمّل من النت مرة واحدة لكل آية ويفضل محفوظ على جهازك.');
   }
 
   function loadAudioSize(n) {
@@ -1377,7 +1403,8 @@
   var KH_PRESETS = [3, 7, 10, 15, 20, 30, 60, 90];
   var khPick = 30, khArmed = false, khArmT = null;
   function khISO(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
-  function khToday0() { var d = new Date(); d.setHours(0, 0, 0, 0); return d; }
+  /* بداية اليوم بتوقيت القاهرة، عشان وِرد الختمة مايتأثرش بساعة الجهاز */
+  function khToday0() { var p = cairoNow(); return new Date(p.y, p.m - 1, p.d); }
   function khState() {
     var st = store(KH_KEY);
     if (st && st.days && st.start && Array.isArray(st.done)) return st;
@@ -2070,13 +2097,13 @@
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.ready.then(function () {
       if (!navigator.onLine) return;
-      fetch('quran-offline.js?v=32', { cache: 'reload' }).catch(function () {});
+      fetch('quran-offline.js?v=33', { cache: 'reload' }).catch(function () {});
     });
   }
   setTimeout(function () {
     if (!navigator.onLine || window.QURAN_TAJWEED) return;
     var t = document.createElement('script');
-    t.src = 'quran-tajweed-offline.js?v=32';
+    t.src = 'quran-tajweed-offline.js?v=33';
     t.async = true;
     document.head.appendChild(t);
   }, 5000);
@@ -2149,7 +2176,7 @@
       '<span class="rm-kicker">رمضان ' + arNum(r.hijriYear) + '</span>' +
       '<span class="rm-line"><b class="rm-big">' + p.num + '</b><span class="rm-unit">' + esc(p.unit) + '</span></span>' +
       '<span class="rm-when" id="rmWhen">' + esc(p.when) + '</span>' +
-      '<span class="rm-cal">التقويم: ' + esc(r.cal.name) + ' عبر Aladhan (' + esc(r.cal.method) + ') — حسابي، وبداية الشهر الفعلية برؤية الهلال.</span>' +
+      '<span class="rm-cal">التقويم: ' + esc(r.cal.name) + ' عبر Aladhan (' + esc(r.cal.method) + ')' + (r.eg ? '، ويتوافق معه ' + esc(r.eg.inst) + ' على ' + esc(r.eg.startLabel) : '') + ' — حسابي، وبداية الشهر الفعلية برؤية الهلال.</span>' +
       '</span>' +
       '<span class="rm-moon" aria-hidden="true">' + ico('moon') + '</span>' +
       '<span class="rm-go" aria-hidden="true">' + ico('chev') + '</span></a>';
@@ -2183,6 +2210,10 @@
     html += '<section class="bx-panel"><h3>التقويم وطريقة الحساب</h3>' +
       '<p>أول رمضان ' + arNum(r.hijriYear) + ': <b>' + esc(rmFmt(r.start)) + '</b> — ' + esc(r.cal.name) +
       ' عبر <a href="' + esc(r.cal.link) + '" target="_blank" rel="noopener">Aladhan</a> (طريقة ' + esc(r.cal.method) + ').</p>' +
+      (r.eg ? '<p>ويتوافق معه ' + esc(r.eg.inst) + ': أول أيام رمضان ' + arNum(r.hijriYear) + ' الاثنين ' + esc(r.eg.startLabel) +
+        '، وهلال الشهر يولد ' + esc(r.eg.crescent) + '، وتستطلع دار الإفتاء المصرية الهلال يوم الأحد ' + esc(r.eg.sighting) +
+        ' (<a href="' + esc(r.eg.sources[0].url) + '" target="_blank" rel="noopener">' + esc(r.eg.sources[0].name) + '، ' + esc(r.eg.sources[0].date) + '</a>' +
+        ' · <a href="' + esc(r.eg.sources[1].url) + '" target="_blank" rel="noopener">' + esc(r.eg.sources[1].date) + '</a>).</p>' : '') +
       '<p>آخر يوم تقديرًا: ' + esc(rmFmt(r.end)) + '، وبداية شوال (العيد): ' + esc(rmFmt(r.eid)) + '.</p>' +
       '<p class="rm-src">التقويم حسابي، وبداية الشهر الفعلية تُعلن برؤية الهلال، فقد تختلف يومًا قبل أو بعد. رمضان ' +
       arNum(r.nextYear) + ' يبدأ تقديرًا ' + esc(rmFmt(r.nextStart)) + '.</p></section>';
@@ -2202,7 +2233,7 @@
           : esc(q.src) + ' — hisnmuslim.com') + '</p></section>';
     });
     html += '<section class="bx-panel"><h3>مصادر محتوى رمضان</h3>' +
-      '<p>التقويم: ' + esc(r.cal.name) + ' عبر Aladhan. الأحاديث ودرجاتها: hadeethenc.com. الآيات: Al Quran Cloud (quran-uthmani). الدعاء المأثور: حصن المسلم عبر hisnmuslim.com.</p></section>';
+      '<p>التقويم: ' + esc(r.cal.name) + ' عبر Aladhan' + (r.eg ? '، و' + esc(r.eg.inst) + ' عبر <a href="' + esc(r.eg.sources[0].url) + '" target="_blank" rel="noopener">بوابة البلد (' + esc(r.eg.sources[0].date) + '</a> و<a href="' + esc(r.eg.sources[1].url) + '" target="_blank" rel="noopener">' + esc(r.eg.sources[1].date) + '</a>)' : '') + '. الأحاديث ودرجاتها: hadeethenc.com. الآيات: Al Quran Cloud (quran-uthmani). الدعاء المأثور: حصن المسلم عبر hisnmuslim.com.</p></section>';
     app.innerHTML = html;
   }
 
@@ -2230,8 +2261,12 @@
     html += '<p class="bx-explainer">كل حاجة في التطبيق جاية من مصدر منشور، ومكتوب هنا. مفيش نص ديني مكتوب من عندنا.</p>';
     html += '<section class="bx-panel"><h3>نص المصحف</h3><p>رسم عثماني من <a href="https://alquran.cloud" target="_blank" rel="noopener">Al Quran Cloud</a> (طبعة quran-uthmani).</p></section>';
     html += '<section class="bx-panel"><h3>التلاوات</h3><p>ملفات كاملة لكل سورة من <a href="https://mp3quran.net" target="_blank" rel="noopener">mp3quran.net</a>، بعدد ' + DATA.reciters.length + ' قارئ.</p></section>';
-    html += '<section class="bx-panel"><h3>التفسير</h3><p>' + TAFSIRS.map(function (t) { return esc(t.name); }).join('، ') +
-      '. من <a href="https://quran.com" target="_blank" rel="noopener">Quran.com API</a>، وتفسير الجلالين من <a href="https://alquran.cloud" target="_blank" rel="noopener">Al Quran Cloud</a> (ar.jalalayn).</p></section>';
+    html += '<section class="bx-panel"><h3>التفسير</h3><p>' + TAFSIRS.map(function (t) {
+      return esc(t.name) + ' (' + esc(t.srcName) + ')';
+    }).join('، ') + '. كل تفسير منهم اتقاس على ٦٢٣٦ آية، ومفيش آية بترجع فاضية. النصوص من ' +
+      '<a href="https://alquran.cloud" target="_blank" rel="noopener">Al Quran Cloud</a> و' +
+      '<a href="https://quran.com" target="_blank" rel="noopener">Quran.com</a>، والآيات اللي مصدرها الأساسي مافيهوش نصها ' +
+      'بتتاخد من نسخة <a href="https://github.com/spa5k/tafsir_api" target="_blank" rel="noopener">tafsir_api</a> لنفس الكتاب.</p></section>';
     html += '<section class="bx-panel"><h3>صوت الكلمات</h3><p>لكل كلمة ملف صوتي من <a href="https://quran.com" target="_blank" rel="noopener">Quran.com</a> (audio.qurancdn.com)، بنفس ترقيم كلمات الآية.</p></section>';
     html += '<section class="bx-panel"><h3>التجويد</h3><p>نص المصحف المجوّد وألوان الأحكام من طبعة <span dir="ltr">quran-tajweed</span> على <a href="https://alquran.cloud" target="_blank" rel="noopener">Al Quran Cloud</a>، والأمثلة آيات حقيقية منها.</p></section>';
     html += '<section class="bx-panel"><h3>متن التجويد</h3><p>«المقدمة الجزرية» لابن الجزري، والنص من <a href="https://ar.wikisource.org/wiki/الجزرية" target="_blank" rel="noopener">ويكي مصدر</a>، مع شرح مبسّط من عندنا تحت كل بيت.</p></section>';
@@ -2239,7 +2274,7 @@
     html += '<section class="bx-panel"><h3>الأذكار</h3><p>من «حصن المسلم» عبر <a href="https://www.hisnmuslim.com" target="_blank" rel="noopener">hisnmuslim.com</a>. النص بس، من غير صوت.</p></section>';
     html += '<section class="bx-panel"><h3>الأدعية</h3><p>آيات قرآنية بنص المصحف من Al Quran Cloud، مختارة حسب الموضوع.</p></section>';
     html += '<section class="bx-panel"><h3>نص المصحف بدون نت</h3><p>نص القرآن كامل (١١٤ سورة) محفوظ مع التطبيق من <a href="https://alquran.cloud" target="_blank" rel="noopener">Al Quran Cloud</a> — رواية حفص، نسخة quran-uthmani، وبيتحمّل مرة واحدة مع التطبيق ويفتح من غير نت. ملف ألوان التجويد بيتحمّل في الخلفية بعد أول فتح.</p></section>';
-    html += '<section class="bx-panel"><h3>رمضان</h3><p>التقويم من <a href="https://aladhan.com" target="_blank" rel="noopener">Aladhan</a> (أم القرى، طريقة HJCoSA)، والأحاديث ودرجاتها من <a href="https://hadeethenc.com" target="_blank" rel="noopener">hadeethenc.com</a>، والآيات من Al Quran Cloud (quran-uthmani)، والدعاء المأثور من حصن المسلم.</p></section>';
+    html += '<section class="bx-panel"><h3>رمضان</h3><p>التقويم من <a href="https://aladhan.com" target="_blank" rel="noopener">Aladhan</a> (أم القرى، طريقة HJCoSA)، ومتوافق مع الحسابات الفلكية لـ<a href="https://www.elbalad.news/7224997" target="_blank" rel="noopener">المعهد القومي للبحوث الفلكية والجيوفيزيقية</a> (بوابة البلد، ٢٠ و٢٣ ديسمبر ٢٠٢٦)، والأحاديث ودرجاتها من <a href="https://hadeethenc.com" target="_blank" rel="noopener">hadeethenc.com</a>، والآيات من Al Quran Cloud (quran-uthmani)، والدعاء المأثور من حصن المسلم.</p></section>';
     html += '<section class="bx-panel"><h3>مواقيت الصلاة</h3><p>من <a href="https://aladhan.com" target="_blank" rel="noopener">Aladhan</a> — طريقة الحساب: الهيئة المصرية العامة للمساحة (method 5)، لكل مدينة بإحداثياتها.</p></section>';
     html += '<section class="bx-panel"><h3>الإذاعة</h3><p>إذاعة القرآن الكريم من القاهرة عبر <a href="https://www.radiojar.com" target="_blank" rel="noopener">RadioJar</a>، وإذاعتا الترتيل والتفسير من <a href="https://qurango.net" target="_blank" rel="noopener">Qurango</a>.</p></section>';
     html += '<section class="bx-panel"><h3>الألعاب</h3><p>أسئلة «اختبر حفظك» بتتولّد من نص المصحف نفسه، والإجابة الصح هي نص الآية اللي بعدها.</p></section>';

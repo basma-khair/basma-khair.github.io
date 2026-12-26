@@ -1,5 +1,5 @@
 /* بصمة خير — offline shell */
-const VERSION = 'v32';
+const VERSION = 'v33';
 const CACHE = 'bx-shell-' + VERSION;
 const CORE = [
   './quran-offline.js?v=' + VERSION,

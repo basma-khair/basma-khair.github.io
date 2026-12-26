@@ -585,6 +585,7 @@ body.has-player{padding-bottom:186px}
 .qn-edpick svg{width:16px;height:16px;color:var(--ink-soft)}
 .qn-tafsir-body{font-size:calc(var(--qfs,26px) * .62);line-height:1.95;color:var(--ink)}
 .qn-tafsir-body p{margin:0 0 9px}
+.qn-taf-src{margin:10px 0 0;font-size:10.5px;line-height:1.7;color:var(--ink-soft);border-top:1px dashed var(--line);padding-top:8px}
 .qn-sheet-wrap{position:fixed;inset:0;z-index:90;display:flex;align-items:flex-end}
 .qn-sheet-back{position:absolute;inset:0;background:rgba(12,22,16,.42)}
 .qn-sheet{
